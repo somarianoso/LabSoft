@@ -34,6 +34,7 @@ export default function Detail({
   const [trailNotice, setTrailNotice] = useState("");
   const [comments, setComments] = useState([]);
   const [myBackendRating, setMyBackendRating] = useState(null);
+  const [ratingBusy, setRatingBusy] = useState(false);
   const isAthlete = role === "atleta";
 
   useEffect(() => {
@@ -58,9 +59,11 @@ export default function Detail({
   useEffect(() => {
     if (!selectedVideo?.id || !user?.accessToken || role !== "atleta") return;
     let active = true;
+    setRatingBusy(true);
     getMyVideoRating(selectedVideo.id, user.accessToken)
       .then((rating) => active && setMyBackendRating(rating?.gostou ?? null))
-      .catch(() => active && setMyBackendRating(null));
+      .catch(() => active && setMyBackendRating(null))
+      .finally(() => active && setRatingBusy(false));
     return () => { active = false; };
   }, [selectedVideo?.id, user?.accessToken, role]);
 
@@ -123,11 +126,13 @@ export default function Detail({
   };
 
   const chooseRating = async (liked) => {
+    setRatingBusy(true);
     try {
       await rateVideo(selectedVideo, liked);
       setMyBackendRating(liked);
       setActionError("");
     } catch (error) { setActionError(error.message); }
+    finally { setRatingBusy(false); }
   };
 
   if (loading) return <main className="wrap page"><p role="status">Carregando vídeo…</p></main>;
@@ -171,8 +176,8 @@ export default function Detail({
               role="group"
               aria-label="Sua avaliação"
             >
-              <button type="button" className={myBackendRating === false ? "selected" : ""} aria-label="Não gostei" aria-pressed={myBackendRating === false} onClick={() => chooseRating(false)}><ThumbsDown size={22} /></button>
-              <button type="button" className={myBackendRating === true ? "selected" : ""} aria-label="Gostei" aria-pressed={myBackendRating === true} onClick={() => chooseRating(true)}><ThumbsUp size={22} /></button>
+              <button type="button" disabled={ratingBusy} className={myBackendRating === false ? "selected" : ""} aria-label="Não gostei" aria-pressed={myBackendRating === false} onClick={() => chooseRating(false)}><ThumbsDown size={22} /></button>
+              <button type="button" disabled={ratingBusy} className={myBackendRating === true ? "selected" : ""} aria-label="Gostei" aria-pressed={myBackendRating === true} onClick={() => chooseRating(true)}><ThumbsUp size={22} /></button>
             </div>
             <span className="video-rating-status" role="status">
               {myBackendRating === null ? "Ainda não avaliado" : myBackendRating ? "Você gostou deste conteúdo" : "Você não gostou deste conteúdo"}

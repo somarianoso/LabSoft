@@ -23,6 +23,7 @@ eventos.start_event_workers(app, SERVICE, produces=True)
 
 
 class AthleteRegistration(BaseModel):
+    profissional: bool = False
     nome_completo: str = Field(min_length=2, max_length=120)
     cpf: str
     email: str = Field(min_length=5, max_length=254)
@@ -107,6 +108,8 @@ def register_athlete(body: AthleteRegistration):
                 athlete = cur.fetchone()
                 cur.execute("INSERT INTO papeis_usuario (usuario_id, papel) VALUES (%s, 'atleta')", (athlete["id"],))
                 cur.execute("INSERT INTO atletas (usuario_id) VALUES (%s)", (athlete["id"],))
+                if body.profissional:
+                    cur.execute("INSERT INTO papeis_usuario (usuario_id, papel) VALUES (%s, 'profissional')", (athlete["id"],))
         return success(athlete)
     except UniqueViolation:
         raise HTTPException(409, detail={"code": "CONFLICT", "message": "E-mail ou CPF já cadastrado."})

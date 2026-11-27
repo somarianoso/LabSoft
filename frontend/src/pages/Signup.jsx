@@ -192,6 +192,13 @@ export default function Signup({ mode = "signup", go, onSuccess }) {
             />
             {errors.password && <small className="field-error" id="password-error">{errors.password}</small>}
         </label>
+        {!isLogin && (
+          <label className="creator-check" htmlFor="signup-creator">
+            <input id="signup-creator" type="checkbox" checked={formData.role === "profissional"}
+              onChange={event => { const role = event.target.checked ? "profissional" : "atleta"; setFormData(current => ({ ...current, role })); }} />
+            Quero me cadastrar como profissional
+          </label>
+        )}
         {isLogin && (
           <label htmlFor="login-role">
             Entrar como

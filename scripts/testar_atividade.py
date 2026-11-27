@@ -25,9 +25,13 @@ def main():
         email = f"atividade.{uuid4().hex}@wellflix.test"
         request("identidade", "POST", "/api/atletas", json={
             "nome_completo": f"Teste de atividade {i}", "email": email,
-            "cpf": f"{uuid4().int % 10**11:011}", "senha": SENHA_DEMO,
+            "cpf": f"{uuid4().int % 10**11:011}", "senha": SENHA_DEMO, "profissional": i == 1,
         })
         token = login(email, "atleta")
+        if i == 1:
+            professional_token = login(email, "profissional")
+            esperar("perfil profissional criado", lambda: chamar("profissionais", "GET", "/api/profissionais/me", professional_token))
+        assert not request("catalogo", "GET", "/api/avaliacoes/me", token)
         assert request("identidade", "GET", "/api/usuarios/me", token)["email"] == email
         assert not request("catalogo", "GET", "/api/atividade/me", token)["videos"]
         plans = request("conta", "GET", "/api/planos")
@@ -66,7 +70,9 @@ def main():
             assert {v["id"]: v["vezes"] for v in activity["videos"]} == counts
             assert activity["sugestoes"]
             assert all(v["id"] not in counts for v in activity["sugestoes"])
-            assert len(activity["avaliacoes"]) == sequence + 1
+            ratings = request("catalogo", "GET", "/api/avaliacoes/me", token)
+            assert ratings == activity["avaliacoes"]
+            assert [item["gostou"] for item in ratings] == [n % 2 == 0 for n in range(sequence, -1, -1)]
             assert float(activity["consumo"]["custo"]) > 0
     print("Dois atletas, dez vídeos e cinco sequências por atleta verificados.")
 

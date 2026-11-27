@@ -36,6 +36,20 @@ def register_playback(video_id: UUID, body: PlaybackRequest, user: Athlete):
     return success({"id": body.id})
 
 
+def latest_ratings(cur, user_id):
+    cur.execute("""
+        SELECT id, titulo, gostou, instante FROM historico_avaliacoes
+        WHERE usuario_id = %s ORDER BY instante DESC, id DESC LIMIT 100
+    """, (user_id,))
+    return cur.fetchall()
+
+
+@router.get("/api/avaliacoes/me")
+def rating_history(user: Athlete):
+    with connection() as conn, conn.cursor() as cur:
+        return success(latest_ratings(cur, user["id"]))
+
+
 @router.get("/api/atividade/me")
 def activity(user: Athlete):
     with connection() as conn, conn.cursor() as cur:
@@ -68,8 +82,4 @@ def activity(user: Athlete):
             GROUP BY v.id ORDER BY sum(p.usos) DESC, v.data_publicacao DESC, v.id LIMIT 5
         """, (user["id"], user["id"]))
         sugestoes = cur.fetchall()
-        cur.execute("""
-            SELECT id, titulo, gostou, instante FROM historico_avaliacoes
-            WHERE usuario_id = %s ORDER BY instante DESC, id DESC LIMIT 100
-        """, (user["id"],))
-        return success({"videos": videos, "ultimo": ultimo, "sugestoes": sugestoes, "consumo": consumo, "avaliacoes": cur.fetchall()})
+        return success({"videos": videos, "ultimo": ultimo, "sugestoes": sugestoes, "consumo": consumo, "avaliacoes": latest_ratings(cur, user["id"])})

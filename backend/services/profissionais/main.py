@@ -22,9 +22,15 @@ Athlete = Annotated[dict, Depends(require_role("atleta"))]
 Service = Annotated[str, Depends(require_service)]
 INTERNAL = ["interno (serviço a serviço)"]
 
+def sync_user(cur, dados: dict) -> None:
+    eventos.upsert_usuario(cur, dados)
+    if "profissional" in dados.get("papeis", []):
+        cur.execute("INSERT INTO profissionais (usuario_id) VALUES (%s) ON CONFLICT DO NOTHING", (dados["id"],))
+
+
 eventos.start_event_workers(
     app, SERVICE, produces=True,
-    handlers={**eventos.USUARIO_HANDLERS, **eventos.CATEGORIA_HANDLERS},
+    handlers={**eventos.USUARIO_HANDLERS, **eventos.CATEGORIA_HANDLERS, "usuario.atualizado": sync_user},
 )
 
 

@@ -28,6 +28,7 @@ export default function Profile({ user, go }) {
   const account = useAccountData("auth", "/api/usuarios/me", user.accessToken);
   const subscriptions = useAccountData("account", "/api/assinaturas", token);
   const activity = useAccountData("catalog", "/api/atividade/me", token);
+  const ratings = useAccountData("catalog", "/api/avaliacoes/me", token);
   const openVideo = video => go("detalhe", { id: video.id });
   return <main className="wrap page account-profile">
     <h1>Meu perfil</h1>
@@ -53,8 +54,9 @@ export default function Profile({ user, go }) {
         <h3>Consumo computacional</h3>
         <p>Consulta de abertura das reproduções · {Number(data.consumo.ms).toLocaleString("pt-BR")} ms</p>
         <p>Custo estimado · R$ {Number(data.consumo.custo).toLocaleString("pt-BR", { maximumFractionDigits: 9 })} (R$ 0,001/s)</p>
-        <h3>Histórico de avaliações</h3>
-        {data.avaliacoes.length ? <ul>{data.avaliacoes.map(item => <li key={item.id}>{item.titulo} · {item.gostou === null ? "Avaliação removida" : item.gostou ? "Gostei" : "Não gostei"} · {new Date(item.instante).toLocaleString("pt-BR")}</li>)}</ul> : <p>Você ainda não avaliou vídeos.</p>}
+      </>}</Section>
+      <Section title="Histórico de avaliações" result={ratings}>{items => <>
+        {items.length ? <ul>{items.map(item => <li key={item.id}>{item.titulo} · {item.gostou === null ? "Avaliação removida" : item.gostou ? "Gostei" : "Não gostei"} · {new Date(item.instante).toLocaleString("pt-BR")}</li>)}</ul> : <p>Você ainda não avaliou vídeos.</p>}
       </>}</Section>
     </>}
   </main>;
