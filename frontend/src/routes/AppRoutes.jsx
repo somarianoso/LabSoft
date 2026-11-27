@@ -1,3 +1,4 @@
+import Profile from "../pages/Profile.jsx";
 import Home from "../pages/Home.jsx";
 import Explore from "../pages/Explore.jsx";
 import Plans from "../pages/Plans.jsx";
@@ -49,8 +50,9 @@ export default function AppRoutes({
   removeVideoFromCustomTrail,
   rateVideo,
 }) {
-  if (page === "login") {
-    return <Signup mode="login" go={go} onSuccess={login} />;
+  if (page === "perfil" && user) return <Profile key={user.id} user={user} go={go} />;
+  if (page === "login" || page === "perfil") {
+    return <Signup key="login" mode="login" go={go} onSuccess={login} />;
   }
   if (page === "cadastro") {
     return <Signup go={go} />;
@@ -61,6 +63,7 @@ export default function AppRoutes({
   if (page === "detalhe") {
     return (
       <Detail
+        key={selectedVideo?.id}
         go={go}
         video={selectedVideo}
         user={user}

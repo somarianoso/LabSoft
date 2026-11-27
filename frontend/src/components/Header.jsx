@@ -28,7 +28,7 @@ export default function Header({ page, role, go, switchRole, menu, setMenu, user
             ["planos", "Planos"],
             ["trilhas", "Minhas trilhas"],
             ["estudio", "Estúdio do criador"],
-            ["profissionais", "Meu perfil"],
+            ["profissionais", "Perfil profissional"],
           ]
         : [
             ["home", "Início"],
@@ -80,7 +80,7 @@ export default function Header({ page, role, go, switchRole, menu, setMenu, user
             ) : (
               <UserRound size={14} />
             )}
-            {role === "moderador" ? "Alexandre S." : roleName}
+            {roleName}
             <ChevronDown size={13} />
           </button>
           <div className="role-menu">
@@ -102,6 +102,9 @@ export default function Header({ page, role, go, switchRole, menu, setMenu, user
             )}
           </div>
         </div>}
+        {user && <button className="account-avatar" title="Meu perfil" aria-label="Abrir meu perfil" onClick={() => go("perfil")}>
+          {user.name?.trim().slice(0, 1).toUpperCase() || <UserRound size={16} />}
+        </button>}
         <button
           className="login"
           data-testid="header-login"

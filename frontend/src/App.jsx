@@ -18,6 +18,7 @@ import {
 
 const pathsByPage = {
   home: "/inicio",
+  perfil: "/perfil",
   explorar: "/explorar",
   planos: "/planos",
   profissionais: "/profissionais",

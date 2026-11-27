@@ -6,7 +6,7 @@ export function registerAthlete({ name, cpf, email, password }) {
     body: {
       nome_completo: name,
       cpf,
-      email,
+      email: email.trim(),
       senha: password,
     },
   });
@@ -15,6 +15,6 @@ export function registerAthlete({ name, cpf, email, password }) {
 export function loginAthlete({ email, password, role = "atleta" }) {
   return apiRequest("auth", "/api/auth/sessao", {
     method: "POST",
-    body: { email, senha: password, papel: role },
+    body: { email: email.trim(), senha: password, papel: role },
   });
 }

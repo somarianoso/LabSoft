@@ -2921,7 +2921,7 @@ footer span {
     font-size: 10px;
   }
   .header-actions .login {
-    display: none;
+    display: inline-flex;
   }
   .header-actions .green.small {
     gap: 4px;
@@ -3129,3 +3129,16 @@ footer span {
 .custom-trails-empty .green {
   margin-top: 12px;
 }
+
+.account-avatar { border-radius: 50%; width: 36px; height: 36px; background: #c8f471; color: #17211d; font-weight: 700; flex-shrink: 0; }
+.account-profile { max-width: 900px; }
+.account-profile section { margin: 24px 0; padding: 20px; border: 1px solid #53605b; border-radius: 12px; }
+.account-profile li { margin-block: 8px; }
+.account-profile h3 { margin-top: 20px; }
+
+.field-error { color: #ffadae; font-size: 0.8rem; font-weight: 500; }
+
+.signup-form .feedback { font-size: 0.9rem; }
+.signup-form .feedback--error { color: #ffadae; }
+
+.signup-form [aria-invalid="true"] { border-color: #ffadae; }

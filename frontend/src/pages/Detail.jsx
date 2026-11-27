@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Check,
   ListPlus,
@@ -8,6 +8,8 @@ import {
   X,
 } from "lucide-react";
 import { img } from "../data/content.js";
+import DownloadButton from "../components/DownloadButton.jsx";
+import { apiRequest } from "../services/api.js";
 import VideoCard from "../components/VideoCard.jsx";
 import { addVideoComment, getMyVideoRating, getNextVideos, getVideo } from "../services/wellflix.js";
 
@@ -105,6 +107,21 @@ export default function Detail({
       .catch((error) => setActionError(error.message));
   };
 
+  const playback = useRef(null);
+  const recordPlayback = () => {
+    if (!user?.roles?.includes("atleta") || !selectedVideo?.id) return;
+    const key = user.id + selectedVideo.id;
+    if (playback.current?.key === key) return;
+    const event = { key, id: crypto.randomUUID() };
+    playback.current = event;
+    apiRequest("catalog", `/api/videos/${selectedVideo.id}/reproducoes`, {
+      method: "POST", token: user.accessToken, body: { id: event.id },
+    }).catch(error => {
+      if (playback.current === event) playback.current = null;
+      setActionError(error.message);
+    });
+  };
+
   const chooseRating = async (liked) => {
     try {
       await rateVideo(selectedVideo, liked);
@@ -114,16 +131,17 @@ export default function Detail({
   };
 
   if (loading) return <main className="wrap page"><p role="status">Carregando vídeo…</p></main>;
-  if (!selectedVideo) return <main className="wrap page"><p role="alert">{loadError || "Vídeo indisponível."}</p></main>;
+  if (loadError || !selectedVideo) return <main className="wrap page"><p role="alert">{loadError || "Vídeo indisponível."}</p></main>;
 
   return (
     <main className="wrap page detail">
       <div className="detail-main">
         <div className="player" data-testid="video-player">
-          {selectedVideo.mediaUrl ? <video src={selectedVideo.mediaUrl} poster={selectedVideo[3] || img.athlete} controls preload="metadata" /> : <img src={selectedVideo[3] || img.athlete} alt={selectedVideo[0]} />}
+          {selectedVideo.mediaUrl ? <video onPlaying={recordPlayback} onEnded={() => { playback.current = null; }} src={selectedVideo.mediaUrl} poster={selectedVideo[3] || img.athlete} controls preload="metadata" /> : <img src={selectedVideo[3] || img.athlete} alt={selectedVideo[0]} />}
         </div>
         <span className="video-meta">{selectedVideo[1].toUpperCase()} · CONTEÚDO CERTIFICADO</span>
         <h1 data-testid="video-title">{selectedVideo[0]}</h1>
+        {selectedVideo.mediaUrl && <DownloadButton key={selectedVideo.id} video={selectedVideo} />}
         <p>{selectedVideo.description || "Conteúdo publicado por um profissional WellFlix."}</p>
         <div className="coach-line">
           <img src={img.coach} alt="Caio Mendes" />

@@ -354,3 +354,32 @@ VALUES
     ('20000000-0000-4000-8000-000000000045', '10000000-0000-4000-8000-000000000014', TRUE),
     ('20000000-0000-4000-8000-000000000045', '10000000-0000-4000-8000-000000000007', TRUE)
 ON CONFLICT (video_id, usuario_id) DO NOTHING;
+
+-- Mídias locais de cinco minutos para os testes de reprodução e download.
+INSERT INTO videos (id, profissional_id, titulo, descricao, duracao_segundos, url_conteudo, situacao, data_publicacao)
+VALUES
+    ('20000000-0000-4000-8000-000000000101', '10000000-0000-4000-8000-000000000003', 'Temporizador: Alongamento', 'Sessão cronometrada de cinco minutos.', 300, '/media/temporizador-01.webm', 'publicado', now()),
+    ('20000000-0000-4000-8000-000000000102', '10000000-0000-4000-8000-000000000003', 'Temporizador: Pausa ativa', 'Sessão cronometrada de cinco minutos.', 300, '/media/temporizador-02.webm', 'publicado', now()),
+    ('20000000-0000-4000-8000-000000000103', '10000000-0000-4000-8000-000000000003', 'Temporizador: Mobilidade', 'Sessão cronometrada de cinco minutos.', 300, '/media/temporizador-03.webm', 'publicado', now()),
+    ('20000000-0000-4000-8000-000000000104', '10000000-0000-4000-8000-000000000003', 'Temporizador: Equilíbrio', 'Sessão cronometrada de cinco minutos.', 300, '/media/temporizador-04.webm', 'publicado', now()),
+    ('20000000-0000-4000-8000-000000000105', '10000000-0000-4000-8000-000000000003', 'Temporizador: Coordenação', 'Sessão cronometrada de cinco minutos.', 300, '/media/temporizador-05.webm', 'publicado', now()),
+    ('20000000-0000-4000-8000-000000000106', '10000000-0000-4000-8000-000000000003', 'Temporizador: Aquecimento', 'Sessão cronometrada de cinco minutos.', 300, '/media/temporizador-06.webm', 'publicado', now()),
+    ('20000000-0000-4000-8000-000000000107', '10000000-0000-4000-8000-000000000003', 'Temporizador: Caminhada', 'Sessão cronometrada de cinco minutos.', 300, '/media/temporizador-07.webm', 'publicado', now()),
+    ('20000000-0000-4000-8000-000000000108', '10000000-0000-4000-8000-000000000003', 'Temporizador: Passos laterais', 'Sessão cronometrada de cinco minutos.', 300, '/media/temporizador-08.webm', 'publicado', now()),
+    ('20000000-0000-4000-8000-000000000109', '10000000-0000-4000-8000-000000000003', 'Temporizador: Marcha no lugar', 'Sessão cronometrada de cinco minutos.', 300, '/media/temporizador-09.webm', 'publicado', now()),
+    ('20000000-0000-4000-8000-000000000110', '10000000-0000-4000-8000-000000000003', 'Temporizador: Relaxamento', 'Sessão cronometrada de cinco minutos.', 300, '/media/temporizador-10.webm', 'publicado', now())
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO categorias_video (video_id, categoria_id)
+VALUES
+    ('20000000-0000-4000-8000-000000000101', '60000000-0000-4000-8000-000000000005'),
+    ('20000000-0000-4000-8000-000000000102', '60000000-0000-4000-8000-000000000005'),
+    ('20000000-0000-4000-8000-000000000103', '60000000-0000-4000-8000-000000000002'),
+    ('20000000-0000-4000-8000-000000000104', '60000000-0000-4000-8000-000000000002'),
+    ('20000000-0000-4000-8000-000000000105', '60000000-0000-4000-8000-000000000003'),
+    ('20000000-0000-4000-8000-000000000106', '60000000-0000-4000-8000-000000000001'),
+    ('20000000-0000-4000-8000-000000000107', '60000000-0000-4000-8000-000000000005'),
+    ('20000000-0000-4000-8000-000000000108', '60000000-0000-4000-8000-000000000003'),
+    ('20000000-0000-4000-8000-000000000109', '60000000-0000-4000-8000-000000000001'),
+    ('20000000-0000-4000-8000-000000000110', '60000000-0000-4000-8000-000000000002')
+ON CONFLICT DO NOTHING;

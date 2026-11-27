@@ -46,7 +46,9 @@ export async function apiRequest(service, path, { method = "GET", body, token } 
     if (response.status >= 500 || code === "SERVICE_UNAVAILABLE" || code === "UPSTREAM_ERROR") {
       throw new Error(unavailableMessage);
     }
-    throw new Error(result?.error?.message || "Não foi possível concluir a solicitação.");
+    const error = new Error(result?.error?.message || "Não foi possível concluir a solicitação.");
+    error.code = code;
+    throw error;
   }
   if (!result || !Object.hasOwn(result, "data")) {
     throw new Error(unavailableMessage);

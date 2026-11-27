@@ -12,14 +12,15 @@ export default function Signup({ mode = "signup", go, onSuccess }) {
     password: "",
     role: "atleta",
   });
-  const [invalidFields, setInvalidFields] = useState([]);
+  const [errors, setErrors] = useState({});
+  const invalidFields = Object.keys(errors);
   const [feedback, setFeedback] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
     setFormData((current) => ({ ...current, [name]: value }));
-    setInvalidFields((current) => current.filter((field) => field !== name));
+    setErrors(current => Object.fromEntries(Object.entries(current).filter(([field]) => field !== name)));
     setFeedback(null);
   };
 
@@ -27,37 +28,22 @@ export default function Signup({ mode = "signup", go, onSuccess }) {
     event.preventDefault();
     if (isSubmitting) return;
 
-    const fieldsToValidate = isLogin
-      ? { email: formData.email, password: formData.password }
-      : formData;
-    const missingFields = Object.entries(fieldsToValidate)
-      .filter(([, value]) => !value.trim())
-      .map(([field]) => field);
-
-    if (missingFields.length > 0) {
-      setInvalidFields(missingFields);
-      setFeedback({
-        type: "error",
-        message: "Preencha todos os campos obrigatórios.",
-      });
+    const errors = {};
+    if (!isLogin) {
+      const name = formData.name.trim();
+      if (name.length < 2 || name.length > 120) errors.name = "Informe um nome com 2 a 120 caracteres.";
+      if (!/^\d{11}$/.test(formData.cpf.replace(/[.\s-]/g, ""))) errors.cpf = "Informe os 11 dígitos do CPF.";
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim()) || formData.email.trim().length > 254) errors.email = "Informe um e-mail válido.";
+    if (!formData.password) errors.password = "Digite sua senha.";
+    else if (!isLogin && (formData.password.length < 8 || formData.password.length > 128)) errors.password = "Use uma senha de 8 a 128 caracteres.";
+    const fields = Object.keys(errors);
+    setErrors(errors);
+    if (fields.length) {
+      setFeedback({ type: "error", message: fields.length === 1 ? errors[fields[0]] : "Preencha todos os campos obrigatórios." });
+      event.currentTarget.elements[fields[0]].focus();
       return;
     }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      setInvalidFields(["email"]);
-      setFeedback({ type: "error", message: "Informe um e-mail válido." });
-      return;
-    }
-
-    setInvalidFields([]);
-    if (!isLogin && event.currentTarget.elements.creator?.checked) {
-      setFeedback({
-        type: "error",
-        message: "O cadastro de profissional ainda não está disponível.",
-      });
-      return;
-    }
-
     setIsSubmitting(true);
     try {
       if (isLogin) {
@@ -80,6 +66,13 @@ export default function Signup({ mode = "signup", go, onSuccess }) {
         });
       }
     } catch (error) {
+      if (error.code === "INVALID_CREDENTIALS") {
+        setErrors({ email: "Confira o e-mail informado.", password: "Confira a senha informada." });
+      } else if (error.code === "FORBIDDEN" && isLogin) {
+        setErrors({ role: "Selecione um perfil associado à sua conta." });
+      } else if (error.code === "CONFLICT" && !isLogin) {
+        setErrors({ email: "Confira o e-mail cadastrado.", cpf: "Confira o CPF cadastrado." });
+      }
       setFeedback({
         type: "error",
         message:
@@ -144,8 +137,9 @@ export default function Signup({ mode = "signup", go, onSuccess }) {
               onChange={handleChange}
               required
               aria-invalid={invalidFields.includes("name")}
-              aria-describedby={invalidFields.includes("name") ? "signup-feedback" : undefined}
+              aria-describedby={errors.name ? "name-error" : undefined}
             />
+            {errors.name && <small className="field-error" id="name-error">{errors.name}</small>}
           </label>
         )}
         {!isLogin && (
@@ -163,10 +157,9 @@ export default function Signup({ mode = "signup", go, onSuccess }) {
               onChange={handleChange}
               required
               aria-invalid={invalidFields.includes("cpf")}
-              aria-describedby={
-                invalidFields.includes("cpf") ? "signup-feedback" : undefined
-              }
+              aria-describedby={errors.cpf ? "cpf-error" : undefined}
             />
+            {errors.cpf && <small className="field-error" id="cpf-error">{errors.cpf}</small>}
           </label>
         )}
         <label htmlFor={isLogin ? "login-email" : "signup-email"}>
@@ -180,8 +173,9 @@ export default function Signup({ mode = "signup", go, onSuccess }) {
             onChange={handleChange}
             required
             aria-invalid={invalidFields.includes("email")}
-            aria-describedby={invalidFields.includes("email") ? "signup-feedback" : undefined}
-          />
+            aria-describedby={errors.email ? "email-error" : undefined}
+            />
+            {errors.email && <small className="field-error" id="email-error">{errors.email}</small>}
         </label>
         <label htmlFor={isLogin ? "login-password" : "signup-password"}>
           Senha
@@ -194,8 +188,9 @@ export default function Signup({ mode = "signup", go, onSuccess }) {
             onChange={handleChange}
             required
             aria-invalid={invalidFields.includes("password")}
-            aria-describedby={invalidFields.includes("password") ? "signup-feedback" : undefined}
-          />
+            aria-describedby={errors.password ? "password-error" : undefined}
+            />
+            {errors.password && <small className="field-error" id="password-error">{errors.password}</small>}
         </label>
         {isLogin && (
           <label htmlFor="login-role">
@@ -203,6 +198,8 @@ export default function Signup({ mode = "signup", go, onSuccess }) {
             <select
               id="login-role"
               name="role"
+              aria-invalid={Boolean(errors.role)}
+              aria-describedby={errors.role ? "role-error" : undefined}
               value={formData.role}
               onChange={handleChange}
             >
@@ -210,12 +207,7 @@ export default function Signup({ mode = "signup", go, onSuccess }) {
               <option value="profissional">Profissional</option>
               <option value="moderador">Moderador</option>
             </select>
-          </label>
-        )}
-        {!isLogin && (
-          <label className="creator-check" htmlFor="signup-creator">
-            <input id="signup-creator" name="creator" type="checkbox" />
-            Quero me cadastrar como profissional
+            {errors.role && <small className="field-error" id="role-error">{errors.role}</small>}
           </label>
         )}
         <button

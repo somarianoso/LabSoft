@@ -5,6 +5,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
 from psycopg.errors import ForeignKeyViolation, UniqueViolation
 
+from backend.services.catalogo.atividade import router as atividade_router
 from backend.services.shared import clients, eventos
 from backend.services.shared.auth import require_role, require_service
 from backend.services.shared.config import configure_app, success
@@ -12,6 +13,7 @@ from backend.services.shared.database import connection_factory
 from backend.services.shared.errors import install_error_handlers
 
 app = FastAPI(title="WellFlix — Catálogo e conteúdo", version="1.0.0")
+app.include_router(atividade_router)
 configure_app(app, "catalogo")
 install_error_handlers(app)
 SERVICE = "catalogo"
