@@ -1,10 +1,11 @@
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi import Depends, FastAPI, Form, Header, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field, field_validator
 from psycopg.errors import ForeignKeyViolation, UniqueViolation
 
+from backend.services.catalogo.midia import media_response, store_file, validate_mp4
 from backend.services.shared import clients, eventos
 from backend.services.shared.auth import require_role, require_service
 from backend.services.shared.config import configure_app, success
@@ -404,28 +405,68 @@ def my_video_rating(video_id: UUID, user: Athlete):
     return success(row)
 
 
-@app.post("/api/videos", status_code=status.HTTP_201_CREATED)
-def submit_video(body: VideoSubmission, user: Professional):
-    if not body.url_conteudo.startswith(("https://", "http://")):
-        raise HTTPException(422, detail={"code": "INVALID_MEDIA_URL", "message": "Informe um link para o vídeo começando com https:// ou http://."})
-    categories = list(dict.fromkeys(body.categorias))
-    authorized = authorized_categories(user["id"])
+def submission_categories(user_id, requested):
+    categories = list(dict.fromkeys(requested))
+    authorized = authorized_categories(user_id)
     if authorized is None:
         raise HTTPException(403, detail={"code": "PROFESSIONAL_PROFILE_REQUIRED", "message": "Perfil profissional não encontrado."})
     if not set(categories) <= authorized:
         raise HTTPException(403, detail={"code": "CATEGORY_NOT_AUTHORIZED", "message": "O profissional só pode publicar nas categorias autorizadas."})
+    return categories
+
+
+def insert_submission(cur, video_id, user_id, title, description, duration, url, categories):
+    cur.execute(
+        "INSERT INTO videos (id, profissional_id, titulo, descricao, duracao_segundos, url_conteudo, situacao) "
+        "VALUES (%s, %s, %s, %s, %s, %s, 'aguardando_revisao') "
+        "RETURNING id, profissional_id, titulo, descricao, duracao_segundos, url_conteudo, situacao, data_criacao",
+        (video_id, user_id, title, description, duration, url),
+    )
+    video = cur.fetchone()
+    if categories:
+        cur.executemany("INSERT INTO categorias_video (video_id, categoria_id) VALUES (%s, %s)", [(video_id, c) for c in categories])
+    return video
+
+
+@app.post("/api/videos", status_code=status.HTTP_201_CREATED)
+def submit_video(body: VideoSubmission, user: Professional):
+    if not body.url_conteudo.startswith(("https://", "http://")):
+        raise HTTPException(422, detail={"code": "INVALID_MEDIA_URL", "message": "Informe um link para o vídeo começando com https:// ou http://."})
+    categories = submission_categories(user["id"], body.categorias)
     with connection() as conn, conn.cursor() as cur:
-        cur.execute("INSERT INTO videos (profissional_id, titulo, descricao, duracao_segundos, url_conteudo, situacao) VALUES (%s, %s, %s, %s, %s, 'aguardando_revisao') RETURNING id, profissional_id, titulo, descricao, duracao_segundos, url_conteudo, situacao, data_criacao", (user["id"], body.titulo.strip(), body.descricao, body.duracao_segundos, body.url_conteudo))
-        video = cur.fetchone()
-        if categories:
-            cur.executemany("INSERT INTO categorias_video (video_id, categoria_id) VALUES (%s, %s)", [(video["id"], category_id) for category_id in categories])
+        video = insert_submission(cur, uuid4(), user["id"], body.titulo, body.descricao,
+                                  body.duracao_segundos, body.url_conteudo, categories)
     return success(video)
+
+
+@app.post("/api/videos/upload", status_code=status.HTTP_201_CREATED)
+def upload_video(user: Professional, arquivo: UploadFile, titulo: Annotated[str, Form(min_length=1, max_length=200)],
+                 duracao_segundos: Annotated[int, Form(gt=0)], categorias: Annotated[list[UUID], Form()],
+                 descricao: Annotated[str, Form(max_length=2000)] = ""):
+    if not titulo.strip():
+        raise HTTPException(422, detail={"code": "INVALID_TITLE", "message": "Informe o título do vídeo."})
+    categories = submission_categories(user["id"], categorias)
+    name, size = validate_mp4(arquivo)
+    video_id = uuid4()
+    with connection() as conn, conn.cursor() as cur:
+        video = insert_submission(cur, video_id, user["id"], titulo.strip(), descricao, duracao_segundos,
+                                  f"/api/videos/{video_id}/midia", categories)
+        store_file(cur, video_id, arquivo, name, size)
+    return success(video)
+
+
+@app.get("/api/videos/{video_id}/midia")
+def published_media(video_id: UUID, range_header: Annotated[str | None, Header(alias="Range")] = None, download: bool = False):
+    return media_response(video_id, range_header, download=download)
+
+
+@app.get("/api/videos/{video_id}/previa")
+def moderation_preview(video_id: UUID, user: Moderator, range_header: Annotated[str | None, Header(alias="Range")] = None):
+    return media_response(video_id, range_header, preview=True)
 
 
 @app.put("/api/videos/{video_id}", summary="Atualizar meu vídeo ainda não publicado")
 def update_video(video_id: UUID, body: VideoSubmission, user: Professional):
-    if not body.url_conteudo.startswith(("https://", "http://")):
-        raise HTTPException(422, detail={"code": "INVALID_MEDIA_URL", "message": "Informe um link para o vídeo começando com https:// ou http://."})
     categories = list(dict.fromkeys(body.categorias))
     if categories:
         authorized = authorized_categories(user["id"]) or set()
@@ -433,7 +474,7 @@ def update_video(video_id: UUID, body: VideoSubmission, user: Professional):
             raise HTTPException(403, detail={"code": "CATEGORY_NOT_AUTHORIZED", "message": "O profissional só pode usar categorias autorizadas."})
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
-            "SELECT situacao FROM videos WHERE id = %s AND profissional_id = %s FOR UPDATE",
+            "SELECT situacao, url_conteudo FROM videos WHERE id = %s AND profissional_id = %s FOR UPDATE",
             (video_id, user["id"]),
         )
         current = cur.fetchone()
@@ -441,6 +482,11 @@ def update_video(video_id: UUID, body: VideoSubmission, user: Professional):
             raise HTTPException(404, detail={"code": "VIDEO_NOT_FOUND", "message": "Vídeo não encontrado nesta conta."})
         if current["situacao"] not in {"rascunho", "aguardando_revisao", "rejeitado"}:
             raise HTTPException(409, detail={"code": "VIDEO_NOT_EDITABLE", "message": "Somente vídeos não publicados podem ser editados."})
+        if current["url_conteudo"] == f"/api/videos/{video_id}/midia":
+            if body.url_conteudo != current["url_conteudo"]:
+                raise HTTPException(409, detail={"code": "FILE_ALREADY_UPLOADED", "message": "Este vídeo usa o arquivo enviado."})
+        elif not body.url_conteudo.startswith(("https://", "http://")):
+            raise HTTPException(422, detail={"code": "INVALID_MEDIA_URL", "message": "Informe um link para o vídeo começando com https:// ou http://."})
         cur.execute(
             "UPDATE videos SET titulo = %s, descricao = %s, duracao_segundos = %s, url_conteudo = %s, situacao = 'aguardando_revisao', data_atualizacao = now() WHERE id = %s RETURNING id, profissional_id, titulo, descricao, duracao_segundos, url_conteudo, situacao, data_atualizacao",
             (body.titulo, body.descricao, body.duracao_segundos, body.url_conteudo, video_id),
