@@ -1,5 +1,5 @@
 import { cats, img } from "../data/content.js";
-import { apiRequest } from "./api.js";
+import { apiRequest, serviceUrl } from "./api.js";
 
 export const demoSessionKey = "wellflix-session";
 
@@ -38,6 +38,10 @@ export function videoId(video) {
   return video?.id || video?.backendId || null;
 }
 
+function isUploadedVideo(video) {
+  return video.url_conteudo === `/api/videos/${video.id}/midia`;
+}
+
 export function mapVideo(video) {
   if (Array.isArray(video)) return video;
   const categories = (video.categorias || []).map((category) => category.nome);
@@ -45,13 +49,16 @@ export function mapVideo(video) {
   const minutes = Math.max(1, Math.round((video.duracao_segundos || 0) / 60));
   const image = categoryImage(category);
   const tuple = [video.titulo, category, `${minutes} min`, image];
+  const uploaded = isUploadedVideo(video);
+  const mediaUrl = uploaded ? serviceUrl("catalog", video.url_conteudo) : video.url_conteudo;
   Object.assign(tuple, {
     id: video.id,
     backendId: video.id,
     description: video.descricao || "",
     professionalId: video.profissional_id,
     professional: video.profissional || "Profissional WellFlix",
-    mediaUrl: video.url_conteudo,
+    mediaUrl,
+    downloadUrl: uploaded ? `${mediaUrl}?download=1` : null,
     categories,
     rating: Number(video.avaliacao_media || 0) * 5,
     totalRatings: video.total_avaliacoes || 0,
@@ -243,7 +250,12 @@ export async function getModerationVideos(status, token) {
     duration: `${Math.floor(video.duracao_segundos / 60)}:${String(video.duracao_segundos % 60).padStart(2, "0")}`,
     image: categoryImage(video.categorias?.[0]),
     status: video.situacao,
+    previewUrl: isUploadedVideo(video) ? null : video.url_conteudo,
   }));
+}
+
+export function getUploadedPreview(id, token, signal) {
+  return apiRequest("catalog", `/api/videos/${id}/previa`, { token, signal, responseType: "blob" });
 }
 
 export function decideModeration(videoId, decision, token) {

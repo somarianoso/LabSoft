@@ -8,18 +8,22 @@ const serviceUrls = {
 export const sessionExpiredEvent = "wellflix:sessao-expirada";
 const unavailableMessage = "Não foi possível carregar agora. Tente novamente em instantes.";
 
-export async function apiRequest(service, path, { method = "GET", body, token } = {}) {
+export function serviceUrl(service, path) {
   const baseUrl = serviceUrls[service];
   if (!baseUrl) {
     console.error(`Endereço não configurado: VITE_${String(service).toUpperCase()}_API_URL`);
     throw new Error(unavailableMessage);
   }
+  return `${baseUrl.replace(/\/$/, "")}${path}`;
+}
 
+export async function apiRequest(service, path, { method = "GET", body, token, signal, responseType } = {}) {
+  const url = serviceUrl(service, path);
   const multipart = body instanceof FormData;
   let response;
   try {
-    response = await fetch(`${baseUrl.replace(/\/$/, "")}${path}`, {
-      method,
+    response = await fetch(url, {
+      method, signal,
       headers: {
         ...(body === undefined || multipart ? {} : { "Content-Type": "application/json" }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -30,6 +34,7 @@ export async function apiRequest(service, path, { method = "GET", body, token } 
     throw new Error("Não foi possível conectar ao WellFlix. Verifique sua internet e tente novamente.");
   }
 
+  if (response.ok && responseType === "blob") return response.blob();
   let result;
   try {
     result = await response.json();

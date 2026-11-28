@@ -10,8 +10,8 @@ class TestHistoriaProfissionalUpload(SeleniumScenario):
     video_path = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "amostra.mp4"
 
     def test_profissional_envia_video_para_aprovacao(self):
-        self.click((By.CSS_SELECTOR, '[aria-label="Selecionar tipo de usuário"]'))
-        self.click((By.XPATH, "//button[contains(., 'Profissional')]"))
+        self.login_demo("caio.demo@wellflix.test", "Profissional")
+        self.click((By.XPATH, "//nav//button[normalize-space()='Estúdio do criador']"))
         self.wait.until(
             EC.visibility_of_element_located(
                 (By.XPATH, "//h1[normalize-space()='Estúdio do criador']")
@@ -20,7 +20,8 @@ class TestHistoriaProfissionalUpload(SeleniumScenario):
 
         self.upload_file((By.ID, "video-file"), self.video_path)
         self.type_text((By.ID, "video-title"), "Mobilidade para corrida")
-        self.select_option((By.ID, "video-category"), "Prevenção")
+        self.wait.until(EC.presence_of_element_located((By.XPATH, "//select[@id='video-category']/option[.='Yoga']")))
+        self.select_option((By.ID, "video-category"), "Yoga")
         self.type_text(
             (By.ID, "video-description"),
             "Sequência de mobilidade para preparar o corpo antes da corrida.",

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { img } from "../data/content.js";
 import VideoCard from "../components/VideoCard.jsx";
+import DownloadButton from "../components/DownloadButton.jsx";
 import { addVideoComment, getMyVideoRating, getNextVideos, getVideo } from "../services/wellflix.js";
 
 export default function Detail({
@@ -120,10 +121,11 @@ export default function Detail({
     <main className="wrap page detail">
       <div className="detail-main">
         <div className="player" data-testid="video-player">
-          {selectedVideo.mediaUrl ? <video src={selectedVideo.mediaUrl} poster={selectedVideo[3] || img.athlete} controls preload="metadata" /> : <img src={selectedVideo[3] || img.athlete} alt={selectedVideo[0]} />}
+          {selectedVideo.mediaUrl ? <video key={selectedVideo.id} src={selectedVideo.mediaUrl} poster={selectedVideo[3] || img.athlete} controls playsInline preload="metadata" /> : <img src={selectedVideo[3] || img.athlete} alt={selectedVideo[0]} />}
         </div>
         <span className="video-meta">{selectedVideo[1].toUpperCase()} · CONTEÚDO CERTIFICADO</span>
         <h1 data-testid="video-title">{selectedVideo[0]}</h1>
+        {selectedVideo.mediaUrl && <DownloadButton key={selectedVideo.id} video={selectedVideo} />}
         <p>{selectedVideo.description || "Conteúdo publicado por um profissional WellFlix."}</p>
         <div className="coach-line">
           <img src={img.coach} alt="Caio Mendes" />

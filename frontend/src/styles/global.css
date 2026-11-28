@@ -1375,6 +1375,18 @@ textarea:focus-visible {
   background: #101720;
   box-shadow: 0 20px 60px #0009;
 }
+.moderation-preview {
+  margin: auto;
+  color: #edf2f5;
+}
+.moderation-preview video {
+  width: 100%;
+  max-height: 60vh;
+  background: black;
+}
+.moderation-preview::backdrop {
+  background: #000a;
+}
 .trail-dialog > header {
   display: flex;
   align-items: flex-start;

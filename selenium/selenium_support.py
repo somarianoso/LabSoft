@@ -4,6 +4,7 @@ import unittest
 
 from selenium import webdriver
 from selenium.webdriver import ActionChains
+from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
@@ -108,3 +109,11 @@ class SeleniumScenario(unittest.TestCase):
         element = self.wait.until(EC.presence_of_element_located(locator))
         element.send_keys(str(path))
         self.pause()
+
+    def login_demo(self, email, role):
+        self.driver.get(URL_APP.rstrip("/") + "/entrar")
+        self.type_text((By.ID, "login-email"), email)
+        self.type_text((By.ID, "login-password"), "WellflixDemo123!")
+        self.select_option((By.ID, "login-role"), role)
+        self.click((By.CSS_SELECTOR, '[data-testid="login-submit"]'))
+        self.wait.until(EC.url_contains("/inicio"))

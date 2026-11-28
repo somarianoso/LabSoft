@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, CirclePlay, Search, ShieldCheck, X } from "lucide-react";
 import { archiveModeratedVideo, decideModeration, getModerationVideos } from "../services/wellflix.js";
+import ModerationPreview from "../components/ModerationPreview.jsx";
 
 export default function Moderator({ go, user }) {
   const [queue, setQueue] = useState([]);
@@ -12,6 +13,7 @@ export default function Moderator({ go, user }) {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [preview, setPreview] = useState(null);
 
   const refresh = async () => {
     if (!user?.accessToken) throw new Error("Entre como moderador para acessar a fila.");
@@ -102,7 +104,7 @@ export default function Moderator({ go, user }) {
                   <div className="review-title"><h3>{item.title}</h3><span>{item.duration}</span></div>
                   <p><strong>{item.professional}</strong><ShieldCheck size={12} /><i>•</i><b>{item.category}</b><i>•</i> {item.date}</p>
                   <div className="review-actions">
-                    <button className="preview" aria-label={`Pré-visualizar ${item.title}`} onClick={() => go("detalhe", { id: item.id })}><CirclePlay size={16} /></button>
+                    <button className="preview" aria-label={`Pré-visualizar ${item.title}`} onClick={() => item.status === "publicado" ? go("detalhe", { id: item.id }) : setPreview(item)}><CirclePlay size={16} /></button>
                     {activeTab === "pending" && <>
                       <button className="reject" onClick={() => decide(item, "rejeitado")}><X size={13} /> Rejeitar</button>
                       <button className="approve" onClick={() => decide(item, "aprovado")}><Check size={13} /> Aprovar</button>
@@ -116,6 +118,7 @@ export default function Moderator({ go, user }) {
           </div>
         </section>
       )}
+      {preview && <ModerationPreview key={preview.id} item={preview} token={user.accessToken} onClose={() => setPreview(null)} />}
     </main>
   );
 }

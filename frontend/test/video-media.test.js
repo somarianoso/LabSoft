@@ -25,3 +25,28 @@ test("estúdio envia o arquivo e o token como multipart", async (t) => {
   });
   assert.equal((await services.submitVideo(form, "profissional")).situacao, "aguardando_revisao");
 });
+
+test("player e download apontam para o Catálogo e preservam mídias legadas", () => {
+  const id = "c1d9614e-8b38-4f26-9f4b-4944ea1b018d";
+  const path = `/api/videos/${id}/midia`;
+  const video = services.mapVideo({ id, url_conteudo: path });
+  assert.equal(new URL(video.mediaUrl).pathname, path);
+  assert.equal(video.downloadUrl, video.mediaUrl + "?download=1");
+  for (const legacy of ["https://example.org/demo.mp4", "/media/demo.webm"]) {
+    const mapped = services.mapVideo({ id, url_conteudo: legacy });
+    assert.equal(mapped.mediaUrl, legacy);
+    assert.equal(mapped.downloadUrl, null);
+  }
+});
+
+test("prévia do upload usa credencial do moderador e entrega o arquivo ao player", async (t) => {
+  const blob = new Blob(["mp4"], { type: "video/mp4" });
+  const signal = new AbortController().signal;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.ok(url.endsWith("/api/videos/id/previa"));
+    assert.equal(options.headers.Authorization, "Bearer moderador");
+    assert.equal(options.signal, signal);
+    return { ok: true, blob: async () => blob };
+  });
+  assert.equal(await services.getUploadedPreview("id", "moderador", signal), blob);
+});
