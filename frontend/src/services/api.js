@@ -15,15 +15,16 @@ export async function apiRequest(service, path, { method = "GET", body, token } 
     throw new Error(unavailableMessage);
   }
 
+  const multipart = body instanceof FormData;
   let response;
   try {
     response = await fetch(`${baseUrl.replace(/\/$/, "")}${path}`, {
       method,
       headers: {
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(body === undefined || multipart ? {} : { "Content-Type": "application/json" }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(body === undefined ? {} : { body: multipart ? body : JSON.stringify(body) }),
     });
   } catch {
     throw new Error("Não foi possível conectar ao WellFlix. Verifique sua internet e tente novamente.");

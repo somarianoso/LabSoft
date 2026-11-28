@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, ShieldCheck } from "lucide-react";
 import { img } from "../data/content.js";
 import { getCategoryRecords, getMyProfessionalRecord, getMySubmissions, submitVideo } from "../services/wellflix.js";
@@ -17,6 +17,21 @@ export default function CreatorStudio({ user }) {
   const [submissions, setSubmissions] = useState([]);
   const [feedback, setFeedback] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [file, setFile] = useState(null);
+  const picker = useRef(null);
+
+  const selectFile = (event) => {
+    const selected = event.target.files[0];
+    if (!selected) return;
+    event.target.value = "";
+    if (!selected.name.toLowerCase().endsWith(".mp4") || !selected.size || selected.size > 100 * 1024 * 1024) {
+      setFile(null);
+      setFeedback({ type: "error", message: "Selecione um arquivo MP4 de até 100 MiB que não esteja vazio." });
+      return;
+    }
+    setFile(selected);
+    setFeedback(null);
+  };
 
   useEffect(() => {
     if (!user?.accessToken) return;
@@ -33,21 +48,21 @@ export default function CreatorStudio({ user }) {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (isSubmitting) return;
+    if (!file) {
+      setFeedback({ type: "error", message: "Selecione o vídeo MP4 no computador." });
+      return;
+    }
     if (!user?.accessToken) {
       setFeedback({ type: "error", message: "Entre como profissional para enviar conteúdo." });
       return;
     }
     const form = new FormData(event.currentTarget);
+    form.set("arquivo", file);
     const formElement = event.currentTarget;
     setIsSubmitting(true);
     try {
-      const created = await submitVideo({
-        titulo: form.get("video-title").toString().trim(),
-        categorias: [form.get("video-category").toString()],
-        descricao: form.get("video-description").toString().trim(),
-        duracao_segundos: Number(form.get("video-duration")),
-        url_conteudo: form.get("video-url").toString().trim(),
-      }, user.accessToken);
+      const created = await submitVideo(form, user.accessToken);
       setSubmissions((current) => [{
         id: created.id,
         0: created.titulo,
@@ -55,7 +70,8 @@ export default function CreatorStudio({ user }) {
         createdAt: created.data_criacao,
       }, ...current]);
       formElement.reset();
-      setFeedback({ type: "success", message: `${created.titulo} enviado para análise.` });
+      setFile(null);
+      setFeedback({ type: "success", message: `${created.titulo} enviado para aprovação.` });
     } catch (error) {
       setFeedback({ type: "error", message: error.message });
     } finally { setIsSubmitting(false); }
@@ -76,27 +92,32 @@ export default function CreatorStudio({ user }) {
         </div>
       </section>
       <section className="creator-layout">
-        <form className="upload-panel" onSubmit={handleSubmit} noValidate>
+        <form className="upload-panel" onSubmit={handleSubmit}>
           <div className="creator-section-title">
             <div><span className="eyebrow">NOVO CONTEÚDO</span><h2>Enviar vídeo</h2></div>
             <span className="draft-status" data-testid="upload-state">{feedback?.type === "success" ? "Em análise" : "Rascunho"}</span>
           </div>
           <div className="creator-fields">
-            <label className="field-wide" htmlFor="video-url">Link do vídeo<input id="video-url" name="video-url" type="url" placeholder="https://.../video.mp4" required /></label>
+            <div className="field-wide">
+              <input hidden id="video-file" ref={picker} type="file" accept=".mp4,video/mp4" onChange={selectFile} />
+              <button type="button" className="dark-button" disabled={isSubmitting} onClick={() => picker.current.click()}>
+                {file ? "Trocar arquivo" : "Selecionar vídeo MP4"}
+              </button>
+              <p aria-live="polite">{file ? `${file.name} · ${(file.size / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} KiB` : "Arquivo MP4 de até 100 MiB"}</p>
+            </div>
           </div>
           <div className="creator-fields">
-            <label htmlFor="video-title">Título do vídeo<input id="video-title" name="video-title" placeholder="Ex.: Mobilidade para corredores" required /></label>
+            <label htmlFor="video-title">Título do vídeo<input id="video-title" name="titulo" maxLength={200} disabled={isSubmitting} placeholder="Ex.: Mobilidade para corredores" required /></label>
             <label htmlFor="video-category">Categoria
-              <select id="video-category" name="video-category" defaultValue="" required>
+              <select id="video-category" name="categorias" defaultValue="" disabled={isSubmitting} required>
                 <option value="" disabled>Selecione uma categoria</option>
                 {categories.filter((category) => allowedCategories.some((allowed) => allowed.id === category.id)).map((category) => <option key={category.id} value={category.id}>{category.nome}</option>)}
               </select>
             </label>
-            <label htmlFor="video-duration">Duração em segundos<input id="video-duration" name="video-duration" type="number" min="1" defaultValue="600" required /></label>
-            <label className="field-wide" htmlFor="video-description">Descrição<textarea id="video-description" name="video-description" placeholder="Conte o que o atleta vai aprender neste vídeo" rows="4" required /></label>
+            <label htmlFor="video-duration">Duração em segundos<input id="video-duration" name="duracao_segundos" type="number" min="1" defaultValue="600" disabled={isSubmitting} required /></label>
+            <label className="field-wide" htmlFor="video-description">Descrição<textarea id="video-description" name="descricao" maxLength={2000} disabled={isSubmitting} placeholder="Conte o que o atleta vai aprender neste vídeo" rows="4" required /></label>
           </div>
           <div className="upload-footer">
-            <small>Cole o link público onde o vídeo está hospedado. O envio de arquivos direto pelo WellFlix ainda não está disponível.</small>
             <button className="green" type="submit" data-testid="upload-submit" disabled={isSubmitting}>{isSubmitting ? "Enviando…" : "Enviar para aprovação"} <ArrowUpRight size={14} /></button>
           </div>
           {feedback && <p role={feedback.type === "error" ? "alert" : "status"}>{feedback.message}</p>}

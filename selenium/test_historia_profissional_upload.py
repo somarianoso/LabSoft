@@ -1,5 +1,4 @@
 from pathlib import Path
-import tempfile
 
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
@@ -8,14 +7,7 @@ from selenium_support import SeleniumScenario
 
 
 class TestHistoriaProfissionalUpload(SeleniumScenario):
-    def setUp(self):
-        super().setUp()
-        self.video_path = Path(tempfile.gettempdir()) / "wellflix-video-demo.mp4"
-        self.video_path.write_bytes(b"WellFlix demonstration video")
-
-    def tearDown(self):
-        super().tearDown()
-        self.video_path.unlink(missing_ok=True)
+    video_path = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "amostra.mp4"
 
     def test_profissional_envia_video_para_aprovacao(self):
         self.click((By.CSS_SELECTOR, '[aria-label="Selecionar tipo de usuário"]'))

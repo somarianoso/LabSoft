@@ -179,8 +179,8 @@ export async function getMySubmissions(token) {
   return (await apiRequest("catalog", "/api/videos/me", { token })).map(mapVideo);
 }
 
-export async function submitVideo(video, token) {
-  return apiRequest("catalog", "/api/videos", { method: "POST", body: video, token });
+export async function submitVideo(form, token) {
+  return apiRequest("catalog", "/api/videos/upload", { method: "POST", body: form, token });
 }
 
 export async function getMyTrails(token) {
