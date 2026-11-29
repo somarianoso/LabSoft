@@ -1,7 +1,7 @@
 import re
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator, model_validator
 from psycopg.errors import UniqueViolation
 
@@ -147,7 +147,8 @@ def create_session(body: LoginRequest, request: Request):
 
 
 @app.get("/api/atletas/me")
-def get_my_athlete(user: Annotated[dict, Depends(require_role("atleta"))]):
+def get_my_athlete(user: Annotated[dict, Depends(require_role("atleta"))], response: Response):
+    response.headers["Cache-Control"] = "no-store"
     with connection() as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT u.id, u.nome_completo, u.email, u.cpf, u.data_criacao FROM usuarios u JOIN atletas a ON a.usuario_id = u.id WHERE u.id = %s",
@@ -217,7 +218,9 @@ def list_users(
 def update_my_athlete_profile(
     body: AthleteProfileRequest,
     user: Annotated[dict, Depends(require_role("atleta"))],
+    response: Response,
 ):
+    response.headers["Cache-Control"] = "no-store"
     try:
         with connection() as conn, conn.cursor() as cur:
             cur.execute(

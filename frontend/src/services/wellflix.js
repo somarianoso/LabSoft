@@ -169,6 +169,21 @@ export async function getPreferences(token, currentVideoId) {
   return { resume, recommendations: data.recomendacoes.map(mapVideo) };
 }
 
+export function getMyAthleteProfile(token, signal) {
+  return apiRequest("auth", "/api/atletas/me", { token, signal });
+}
+
+export function updateMyAthleteName(name, token) {
+  return apiRequest("auth", "/api/atletas/me/perfil", {
+    method: "PUT", token, body: { nome_completo: name },
+  });
+}
+
+export async function getMyPlaybackHistory(token, signal) {
+  await Promise.allSettled(pendingPlayback.get(token) || []);
+  return apiRequest("catalog", "/api/atletas/me/historico", { token, signal });
+}
+
 export async function getProfessionals({ query, category } = {}) {
   const professionals = (await apiRequest("creator", "/api/profissionais")).map(mapProfessional);
   return professionals.filter((professional) =>

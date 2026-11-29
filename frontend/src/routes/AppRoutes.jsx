@@ -1,5 +1,6 @@
 import Home from "../pages/Home.jsx";
 import AdminDashboard from "../pages/AdminDashboard.jsx";
+import AthleteProfile from "../pages/AthleteProfile.jsx";
 import Explore from "../pages/Explore.jsx";
 import Plans from "../pages/Plans.jsx";
 import Professional from "../pages/Professional.jsx";
@@ -49,6 +50,7 @@ export default function AppRoutes({
   deleteCustomTrail,
   removeVideoFromCustomTrail,
   rateVideo,
+  updateSessionName,
 }) {
   if (page === "login") {
     return <Signup mode="login" go={go} onSuccess={login} />;
@@ -68,6 +70,16 @@ export default function AppRoutes({
       </main>;
     }
     return <AdminDashboard key={user.id} token={user.accessToken} />;
+  }
+  if (page === "perfil") {
+    if (role !== "atleta" || !user?.accessToken || !user.roles?.includes("atleta")) {
+      return <main className="wrap page">
+        <h1>Meu perfil</h1>
+        <p role="alert">Entre como atleta para acessar seu perfil.</p>
+        {!user && <button className="green" onClick={() => go("login")}>Entrar</button>}
+      </main>;
+    }
+    return <AthleteProfile key={user.id} token={user.accessToken} go={go} updateSessionName={updateSessionName} />;
   }
   if (page === "detalhe") {
     return (

@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from backend.services.shared.auth import require_role
@@ -83,3 +83,26 @@ def preferencias(user: Athlete, video_atual: UUID | None = None):
             "continuar": continuar,
             "recomendacoes": [por_id[r["id"]] for r in recomendados if r["id"] in por_id],
         })
+
+
+@router.get("/api/atletas/me/historico")
+def meu_historico(user: Athlete, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    with connection() as conn:
+        rows = conn.execute("""
+            WITH ultimas_sessoes AS (
+                SELECT DISTINCT ON (video_id) video_id, iniciada_em, concluido, posicao_segundos
+                FROM sessoes_reproducao WHERE usuario_id = %s
+                ORDER BY video_id, iniciada_em DESC, sessao_id DESC
+            ),
+            ordenadas AS (
+                SELECT *, row_number() OVER (ORDER BY iniciada_em DESC, video_id) AS ordem
+                FROM ultimas_sessoes
+            )
+            SELECT v.id, v.titulo, s.iniciada_em, s.concluido, s.posicao_segundos, s.ordem
+            FROM ordenadas s JOIN videos v ON v.id = s.video_id
+            WHERE v.situacao = 'publicado'
+            ORDER BY s.ordem LIMIT 30
+        """, (user["id"],)).fetchall()
+    ultimo = rows[0] if rows and rows[0]["ordem"] == 1 and not rows[0]["concluido"] else None
+    return success({"continuar": ultimo, "historico": rows})

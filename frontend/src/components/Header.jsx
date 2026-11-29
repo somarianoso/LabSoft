@@ -36,6 +36,7 @@ export default function Header({ page, role, go, switchRole, menu, setMenu, user
             ["planos", "Planos"],
             ["trilhas", "Minhas trilhas"],
           ];
+  if (role === "atleta" && availableRoles.includes("atleta")) navItems.push(["perfil", "Meu perfil"]);
   return (
     <header className={`header header-${role}`}>
       <button className="mobile-menu" onClick={() => setMenu(!menu)}>

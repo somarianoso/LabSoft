@@ -3190,3 +3190,35 @@ footer span {
   padding: .7rem .75rem;
   border-bottom: 1px solid var(--line);
 }
+.athlete-profile section {
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+}
+.athlete-profile h2 {
+  margin-top: 0;
+}
+.athlete-profile input {
+  display: block;
+  width: min(100%, 28rem);
+  margin-top: .4rem;
+  padding: .65rem;
+  background: #101720;
+  color: #edf2f5;
+  border: 1px solid #374255;
+  border-radius: .4rem;
+}
+.athlete-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.athlete-history li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1rem;
+  padding: .7rem 0;
+  border-bottom: 1px solid var(--line);
+}

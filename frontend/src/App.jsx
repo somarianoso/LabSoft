@@ -23,6 +23,7 @@ const pathsByPage = {
   profissionais: "/profissionais",
   estudio: "/estudio",
   trilhas: "/trilhas",
+  perfil: "/meu-perfil",
   detalhe: "/detalhe",
   moderador: "/moderador",
   administrador: "/administrador",
@@ -227,6 +228,13 @@ export default function App() {
     setRole("atleta");
     go("home", undefined, "atleta");
   };
+  const updateSessionName = (name, token) => {
+    const session = readSession();
+    if (session?.accessToken !== token) return;
+    const updated = { ...session, user: { ...session.user, name } };
+    saveSession(updated);
+    setAuthSession(updated);
+  };
   return (
     <div className="site">
       <Header
@@ -253,6 +261,7 @@ export default function App() {
         deleteCustomTrail={deleteCustomTrail}
         removeVideoFromCustomTrail={removeVideoFromCustomTrail}
         rateVideo={rateVideo}
+        updateSessionName={updateSessionName}
         selectedVideo={selectedVideo}
         exploreCategory={exploreCategory}
         exploreType={exploreType}

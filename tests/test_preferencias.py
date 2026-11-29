@@ -78,3 +78,19 @@ class PreferenciasTest(unittest.TestCase):
         self.conn.execute("UPDATE videos SET situacao = 'arquivado' WHERE id = %s", (last,))
         self.assertIsNone(self.feed()["continuar"])
         self.assertEqual(self.play(last).status_code, 404)
+
+    def test_historico_privado_ordena_e_mostra_ultima_sessao_de_cada_video(self):
+        primeiro, segundo = self.ids[:2]
+        self.play(primeiro, ended=True)
+        self.play(segundo, position=10)
+        self.play(primeiro, position=15)
+        path = "/api/atletas/me/historico"
+        response = self.client.get(path, params={"usuario_id": str(uuid4())})
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        data = response.json()["data"]
+        self.assertEqual([row["id"] for row in data["historico"]], [str(primeiro), str(segundo)])
+        self.assertEqual(data["continuar"]["posicao_segundos"], 15)
+        self.user["id"] = str(uuid4())
+        self.assertEqual(self.client.get(path).json()["data"], {"continuar": None, "historico": []})
+        self.user["roles"] = ["administrador"]
+        self.assertEqual(self.client.get(path).status_code, 403)
