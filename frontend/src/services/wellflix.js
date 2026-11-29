@@ -142,6 +142,10 @@ export function getMyVideoRating(id, token) {
   return apiRequest("catalog", `/api/videos/${id}/avaliacao/me`, { token });
 }
 
+export function getVideoRatingSummary(id) {
+  return apiRequest("catalog", `/api/videos/${id}/avaliacoes/resumo`);
+}
+
 export async function getNextVideos(id) {
   return (await apiRequest("catalog", `/api/videos/${id}/proximos`)).map(mapVideo);
 }

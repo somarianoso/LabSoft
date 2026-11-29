@@ -1482,6 +1482,10 @@ textarea:focus-visible {
   gap: 7px;
   min-height: 38px;
 }
+.community-rating {
+  color: #cbd5e1;
+  font-weight: 600;
+}
 .comment-form {
   display: grid;
   gap: 10px;

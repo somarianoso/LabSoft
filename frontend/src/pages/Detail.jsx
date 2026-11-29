@@ -11,7 +11,10 @@ import { img } from "../data/content.js";
 import VideoCard from "../components/VideoCard.jsx";
 import DownloadButton from "../components/DownloadButton.jsx";
 import PlaybackPlayer from "../components/PlaybackPlayer.jsx";
-import { addVideoComment, getMyVideoRating, getNextVideos, getPreferences, getVideo } from "../services/wellflix.js";
+import { addVideoComment, getMyVideoRating, getNextVideos, getPreferences, getVideo, getVideoRatingSummary } from "../services/wellflix.js";
+
+const percentFormat = new Intl.NumberFormat("pt-BR", { style: "percent" });
+const countFormat = new Intl.NumberFormat("pt-BR");
 
 export default function Detail({
   go,
@@ -34,6 +37,7 @@ export default function Detail({
   const [trailNotice, setTrailNotice] = useState("");
   const [comments, setComments] = useState([]);
   const [myBackendRating, setMyBackendRating] = useState(undefined);
+  const [ratingSummary, setRatingSummary] = useState(null);
   const [ratingBusy, setRatingBusy] = useState(false);
   const isAthlete = role === "atleta";
   const token = isAthlete ? user?.accessToken : null;
@@ -137,12 +141,20 @@ export default function Detail({
       await rateVideo(selectedVideo, liked);
       setMyBackendRating(liked);
       setActionError("");
+      try {
+        setRatingSummary(await getVideoRatingSummary(selectedVideo.id));
+      } catch {
+        setActionError("Sua avaliação foi salva. Recarregue a página para atualizar o resumo.");
+      }
     } catch (error) { setActionError(error.message); }
     finally { setRatingBusy(false); }
   };
 
   if (loading) return <main className="wrap page"><p role="status">Carregando vídeo…</p></main>;
   if (!selectedVideo) return <main className="wrap page"><p role="alert">{loadError || "Vídeo indisponível."}</p></main>;
+
+  const totalRatings = ratingSummary?.total_avaliacoes ?? selectedVideo.totalRatings ?? 0;
+  const likedRatio = ratingSummary?.avaliacao_media ?? (selectedVideo.rating || 0) / 5;
 
   return (
     <main className="wrap page detail">
@@ -216,6 +228,11 @@ export default function Detail({
             )}
           </section>
         )}
+        <p className="community-rating" role="status">
+          {totalRatings > 0
+            ? `${percentFormat.format(likedRatio)} gostaram · ${countFormat.format(totalRatings)} ${totalRatings === 1 ? "avaliação" : "avaliações"}`
+            : "Este vídeo ainda não tem avaliações."}
+        </p>
         <h2>Comentários {comments.length}</h2>
         {user?.accessToken && role === "atleta" && (
           <form className="comment-form" onSubmit={submitComment}>
