@@ -1,16 +1,18 @@
+from pathlib import Path
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, Form, Header, HTTPException, Query, UploadFile, status
+from fastapi import Depends, FastAPI, Form, Header, HTTPException, Query, Response, UploadFile, status
 from pydantic import BaseModel, Field, field_validator
-from psycopg.errors import ForeignKeyViolation, UniqueViolation
+from psycopg import Error as DatabaseError
+from psycopg.errors import ForeignKeyViolation, UndefinedTable, UniqueViolation
 
 from backend.services.catalogo.midia import media_response, store_file, validate_mp4
 from backend.services.catalogo.preferencias import router as preferencias_router
 from backend.services.shared import clients, eventos
 from backend.services.shared.auth import require_role, require_service
 from backend.services.shared.config import configure_app, success
-from backend.services.shared.database import connection_factory
+from backend.services.shared.database import connect, connection_factory, resolve_schema
 from backend.services.shared.errors import install_error_handlers
 
 app = FastAPI(title="WellFlix — Catálogo e conteúdo", version="1.0.0")
@@ -24,6 +26,7 @@ Professional = Annotated[dict, Depends(require_role("profissional"))]
 Moderator = Annotated[dict, Depends(require_role("moderador"))]
 Service = Annotated[str, Depends(require_service)]
 INTERNAL = ["interno (serviço a serviço)"]
+REQUIRED_MIGRATIONS = {path.name for path in Path(__file__).with_name("migrations").glob("*.sql")}
 
 
 class VideoSubmission(BaseModel):
@@ -147,6 +150,27 @@ eventos.start_event_workers(
 @app.get("/health")
 def health():
     return success({"status": "ok", "service": "catalogo"})
+
+
+@app.get("/ready", tags=["operacional"], summary="Verificar banco e migrações do Catálogo")
+def readiness(response: Response):
+    headers = {"Cache-Control": "no-store"}
+    try:
+        with connect(resolve_schema(SERVICE), connect_timeout=2) as conn:
+            conn.execute("SET LOCAL statement_timeout = '1s'")
+            applied = {row["nome"] for row in conn.execute("SELECT nome FROM schema_migrations")}
+    except UndefinedTable:
+        applied = set()
+    except (DatabaseError, RuntimeError):
+        raise HTTPException(503, headers=headers, detail={
+            "code": "BANCO_INDISPONIVEL", "message": "Não foi possível consultar o banco do Catálogo.",
+        })
+    if not REQUIRED_MIGRATIONS <= applied:
+        raise HTTPException(503, headers=headers, detail={
+            "code": "MIGRACOES_PENDENTES", "message": "Há migrações pendentes no Catálogo.",
+        })
+    response.headers.update(headers)
+    return success({"status": "ready", "service": SERVICE})
 
 
 @app.get("/api/categorias")
