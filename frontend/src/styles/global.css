@@ -3141,3 +3141,52 @@ footer span {
 .custom-trails-empty .green {
   margin-top: 12px;
 }
+.admin-dashboard h2 {
+  margin-top: 2rem;
+}
+.admin-filters, .admin-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem;
+  margin: 1.25rem 0;
+}
+.admin-filters label {
+  display: grid;
+  gap: .4rem;
+  min-width: 0;
+}
+.admin-filters input, .admin-filters select {
+  max-width: min(100%, 34rem);
+  padding: .65rem;
+  background: #101720;
+  color: #edf2f5;
+  border: 1px solid #374255;
+  border-radius: .4rem;
+}
+.admin-metrics {
+  align-items: stretch;
+}
+.admin-metrics > div {
+  flex: 1 1 12rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+}
+.admin-metrics dd {
+  margin: .4rem 0 0;
+  font-size: 1.45rem;
+  font-weight: 700;
+}
+.admin-table {
+  overflow-x: auto;
+}
+.admin-table table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.admin-table th, .admin-table td {
+  padding: .7rem .75rem;
+  border-bottom: 1px solid var(--line);
+}

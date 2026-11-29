@@ -10,8 +10,11 @@ load_dotenv()
 def configure_app(app: FastAPI, service: str) -> None:
     from backend.services.shared import observabilidade
     from backend.services.shared.migrate import migrate_on_startup
+    from backend.services.shared.consumo import instalar_consulta_interna
 
     observabilidade.instalar(app, service)
+    if service != "identidade":
+        instalar_consulta_interna(app, service)
     # Primeiro handler de startup: o banco do serviço é migrado antes de o
     # relay/consumidor de eventos começarem.
     app.router.add_event_handler("startup", lambda: migrate_on_startup(service))

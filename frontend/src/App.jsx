@@ -25,6 +25,7 @@ const pathsByPage = {
   trilhas: "/trilhas",
   detalhe: "/detalhe",
   moderador: "/moderador",
+  administrador: "/administrador",
   cadastro: "/cadastro",
   login: "/entrar",
   checkout: "/checkout",
@@ -38,6 +39,7 @@ function pageFromLocation() {
 }
 
 function roleForPage(page) {
+  if (page === "administrador") return "administrador";
   if (page === "moderador") return "moderador";
   if (page === "estudio") return "profissional";
   return "atleta";
@@ -203,12 +205,14 @@ export default function App() {
     saveSession(session);
     setAuthSession(session);
     setRole(session.role);
-    go("home", undefined, session.role);
+    go(session.role === "administrador" ? "administrador" : "home", undefined, session.role);
   };
   const switchRole = (nextRole) => {
     if (!user?.roles?.includes(nextRole)) return;
     go(
-      nextRole === "moderador"
+      nextRole === "administrador"
+        ? "administrador"
+        : nextRole === "moderador"
         ? "moderador"
         : nextRole === "profissional"
           ? "estudio"

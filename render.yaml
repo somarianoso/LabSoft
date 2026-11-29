@@ -9,6 +9,12 @@ services:
     startCommand: uvicorn backend.services.identidade.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
+      - key: CONTA_API_URL
+        sync: false
+      - key: PROFISSIONAIS_API_URL
+        sync: false
+      - key: CATALOGO_API_URL
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: AUTH_TOKEN_SECRET

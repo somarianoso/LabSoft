@@ -136,6 +136,10 @@ ESTADO = Estado()
 
 def instalar(app: FastAPI, servico: str) -> None:
     """Liga logs, correlação de requisições e ``/status`` num serviço."""
+    from starlette.concurrency import run_in_threadpool
+
+    from backend.services.shared.consumo import registrar
+
     configurar_logs(servico)
     ESTADO.servico = servico
 
@@ -157,7 +161,13 @@ def instalar(app: FastAPI, servico: str) -> None:
             caminho = request.url.path
             nivel = logging.DEBUG if caminho in ("/health", "/status", "/") else logging.INFO
             _log_http.log(nivel, "%s %s -> %s em %.0f ms%s", request.method, caminho, status, ms, quem)
-            request_id.reset(token)
+            try:
+                cliente_id = getattr(request.state, "cliente_id", None)
+                rota = getattr(request.scope.get("route"), "path", "")
+                if cliente_id and 200 <= status < 300 and rota.startswith("/api/") and not rota.startswith(("/api/admin/", "/api/moderacao/")):
+                    await run_in_threadpool(registrar, servico, cliente_id, request.method, rota, round(ms))
+            finally:
+                request_id.reset(token)
 
     @app.get("/status", tags=["operacional"], summary="Estado operacional: banco, broker, eventos, REST e heartbeats")
     def status():

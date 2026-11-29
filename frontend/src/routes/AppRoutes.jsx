@@ -1,4 +1,5 @@
 import Home from "../pages/Home.jsx";
+import AdminDashboard from "../pages/AdminDashboard.jsx";
 import Explore from "../pages/Explore.jsx";
 import Plans from "../pages/Plans.jsx";
 import Professional from "../pages/Professional.jsx";
@@ -57,6 +58,16 @@ export default function AppRoutes({
   }
   if (page === "checkout") {
     return <Checkout plan={selectedPlan} go={go} user={user} />;
+  }
+  if (page === "administrador") {
+    if (!user?.roles?.includes("administrador")) {
+      return <main className="wrap page">
+        <h1>Área administrativa</h1>
+        <p role="alert">Entre com uma conta de administrador para acessar o painel.</p>
+        {!user && <button className="green" onClick={() => go("login")}>Entrar</button>}
+      </main>;
+    }
+    return <AdminDashboard key={user.id} token={user.accessToken} />;
   }
   if (page === "detalhe") {
     return (

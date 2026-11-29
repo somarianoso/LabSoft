@@ -209,6 +209,7 @@ export default function Signup({ mode = "signup", go, onSuccess }) {
               <option value="atleta">Atleta</option>
               <option value="profissional">Profissional</option>
               <option value="moderador">Moderador</option>
+              <option value="administrador">Administrador</option>
             </select>
           </label>
         )}

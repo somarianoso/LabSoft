@@ -37,7 +37,7 @@ URLS = {
 }
 # Quem chama quem por REST (ver backend/services/shared/clients.py).
 CHAMA = {
-    "identidade": [],
+    "identidade": ["conta", "profissionais", "catalogo"],
     "conta": [],
     "profissionais": ["identidade", "catalogo"],
     "catalogo": ["profissionais", "conta"],

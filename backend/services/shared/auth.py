@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 import jwt
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
 from jwt import InvalidTokenError
 
 ISSUER = "wellflix-api"
@@ -58,7 +58,7 @@ def issue_service_token(service_name: str) -> str:
     )
 
 
-def current_user(authorization: str | None = Header(default=None)) -> dict:
+def current_user(request: Request, authorization: str | None = Header(default=None)) -> dict:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, detail={"code": "UNAUTHENTICATED", "message": "Entre na sua conta para continuar."})
     secret = _secret()
@@ -71,6 +71,8 @@ def current_user(authorization: str | None = Header(default=None)) -> dict:
         roles = claims.get("roles", [claims.get("papel")])
         if not isinstance(roles, list):
             raise ValueError("roles inválido")
+        if claims.get("papel") in {"atleta", "profissional"}:
+            request.state.cliente_id = user_id
         return {"id": user_id, "roles": roles, "papel": claims.get("papel"), "token": authorization[7:]}
     except (InvalidTokenError, KeyError, ValueError, TypeError):
         raise HTTPException(401, detail={"code": "INVALID_TOKEN", "message": "Sua sessão expirou. Entre novamente."})

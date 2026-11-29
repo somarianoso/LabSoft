@@ -129,3 +129,20 @@ As cinco contas usam a senha `WellflixDemo123!`:
 | Moderador | `moderador.demo@wellflix.test` |
 
 Para testar o login no Swagger de identidade, use `POST /api/auth/sessao` e informe o `papel` correspondente (`atleta`, `profissional` ou `moderador`). Os vídeos apontam para arquivos de amostra públicos; são dados fictícios, não conteúdo WellFlix real.
+
+## Painel de consumo dos clientes
+
+Cada serviço registra no próprio schema as requisições autenticadas de clientes que terminam com sucesso. O registro guarda cliente, data, método, rota e duração até o início da resposta. Rotas públicas sem autenticação, como a entrega dos bytes do vídeo, ficam fora da tarifa. O Catálogo registra a atividade de assistir quando o player salva o progresso. Chamadas internas e ações do painel ficam fora do cálculo.
+
+O serviço de Identidade reúne os registros por REST. No Render, configure nele `CONTA_API_URL`, `PROFISSIONAIS_API_URL` e `CATALOGO_API_URL`. A tarifa demonstrativa é de R$ 0,01 por segundo medido. O painel apresenta uma estimativa operacional, calculada pelo tempo de resposta e sem medição direta de CPU.
+
+Após aplicar as migrações, o responsável pelo banco de Identidade pode atribuir o papel de administrador a uma conta existente. Use o schema configurado para Identidade e o e-mail da conta autorizada.
+
+```sql
+INSERT INTO identidade.papeis_usuario (usuario_id, papel)
+SELECT id, 'administrador' FROM identidade.usuarios
+WHERE lower(email) = lower('responsavel@exemplo.com')
+ON CONFLICT DO NOTHING;
+```
+
+Depois, entre pelo site selecionando **Administrador**. O painel está em `/administrador`.
