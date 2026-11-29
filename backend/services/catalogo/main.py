@@ -260,6 +260,21 @@ def list_videos(q: str | None = None, categoria: str | None = None, avaliacao_mi
     return success(with_user_names(rows, "profissional_id", "profissional"))
 
 
+def comentarios_com_avaliacao(cur, video_id, limite, offset=0):
+    cur.execute(
+        """
+        SELECT c.id, c.conteudo, c.data_criacao, c.usuario_id, a.gostou
+        FROM comentarios c
+        LEFT JOIN avaliacoes a ON a.video_id = c.video_id AND a.usuario_id = c.usuario_id
+        WHERE c.video_id = %s
+        ORDER BY c.data_criacao DESC, c.id DESC
+        LIMIT %s OFFSET %s
+        """,
+        (video_id, limite, offset),
+    )
+    return cur.fetchall()
+
+
 @app.get("/api/videos/{video_id}")
 def get_video(video_id: UUID):
     with connection() as conn, conn.cursor() as cur:
@@ -268,8 +283,7 @@ def get_video(video_id: UUID):
         if row:
             cur.execute("SELECT c.id, c.nome FROM categorias c JOIN categorias_video cv ON cv.categoria_id = c.id WHERE cv.video_id = %s ORDER BY c.nome", (video_id,))
             row["categorias"] = cur.fetchall()
-            cur.execute("SELECT id, conteudo, data_criacao, usuario_id FROM comentarios WHERE video_id = %s ORDER BY data_criacao DESC LIMIT 100", (video_id,))
-            row["comentarios"] = cur.fetchall()
+            row["comentarios"] = comentarios_com_avaliacao(cur, video_id, 100)
     if not row:
         raise HTTPException(404, detail={"code": "VIDEO_NOT_FOUND", "message": "Vídeo não encontrado ou ainda não publicado."})
     names = user_names([row["profissional_id"]] + [c["usuario_id"] for c in row["comentarios"]])
@@ -292,17 +306,7 @@ def list_video_comments(
         )
         if not cur.fetchone():
             raise HTTPException(404, detail={"code": "VIDEO_NOT_FOUND", "message": "Vídeo não encontrado ou ainda não publicado."})
-        cur.execute(
-            """
-            SELECT id, conteudo, data_criacao, usuario_id
-            FROM comentarios
-            WHERE video_id = %s
-            ORDER BY data_criacao DESC
-            LIMIT %s OFFSET %s
-            """,
-            (video_id, limite, offset),
-        )
-        rows = cur.fetchall()
+        rows = comentarios_com_avaliacao(cur, video_id, limite, offset)
     return success(with_user_names(rows, "usuario_id", "usuario"))
 
 
@@ -342,7 +346,18 @@ def next_videos(video_id: UUID, limite: int = Query(default=6, ge=1, le=20)):
 @app.post("/api/videos/{video_id}/comentarios", status_code=status.HTTP_201_CREATED)
 def add_comment(video_id: UUID, body: CommentRequest, user: Athlete):
     with connection() as conn, conn.cursor() as cur:
-        cur.execute("INSERT INTO comentarios (video_id, usuario_id, conteudo) SELECT %s, %s, %s WHERE EXISTS (SELECT 1 FROM videos WHERE id = %s AND situacao = 'publicado') RETURNING id, video_id, usuario_id, conteudo, data_criacao", (video_id, user["id"], body.conteudo.strip(), video_id))
+        cur.execute(
+            """
+            WITH novo AS (
+                INSERT INTO comentarios (video_id, usuario_id, conteudo)
+                SELECT %s, %s, %s WHERE EXISTS (SELECT 1 FROM videos WHERE id = %s AND situacao = 'publicado')
+                RETURNING id, video_id, usuario_id, conteudo, data_criacao
+            )
+            SELECT n.*, a.gostou FROM novo n
+            LEFT JOIN avaliacoes a ON a.video_id = n.video_id AND a.usuario_id = n.usuario_id
+            """,
+            (video_id, user["id"], body.conteudo.strip(), video_id),
+        )
         row = cur.fetchone()
     if not row:
         raise HTTPException(404, detail={"code": "VIDEO_NOT_FOUND", "message": "Vídeo publicado não encontrado."})

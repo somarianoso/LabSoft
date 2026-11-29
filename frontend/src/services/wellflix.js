@@ -66,6 +66,8 @@ export function mapVideo(video) {
     createdAt: video.data_criacao,
     comments: (video.comentarios || []).map((comment) => ({
       id: comment.id,
+      authorId: comment.usuario_id,
+      liked: comment.gostou ?? null,
       name: comment.usuario || "Atleta",
       text: comment.conteudo,
       initials: (comment.usuario || "Atleta").split(/[.\s_-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase(),

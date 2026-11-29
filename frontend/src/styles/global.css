@@ -1530,9 +1530,25 @@ textarea:focus-visible {
   place-items: center;
   font-size: 8px;
 }
-.comment span {
+.comment-content {
   display: grid;
   gap: 4px;
+}
+.comment-byline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .3rem .65rem;
+}
+.comment-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  border: 1px solid #374255;
+  border-radius: 999px;
+  padding: .15rem .45rem;
+  font-size: .7rem;
+  color: #cbd5e1;
 }
 .comment strong {
   color: #fff;

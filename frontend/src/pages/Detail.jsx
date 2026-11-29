@@ -33,7 +33,8 @@ export default function Detail({
   const [newTrailName, setNewTrailName] = useState("");
   const [trailNotice, setTrailNotice] = useState("");
   const [comments, setComments] = useState([]);
-  const [myBackendRating, setMyBackendRating] = useState(null);
+  const [myBackendRating, setMyBackendRating] = useState(undefined);
+  const [ratingBusy, setRatingBusy] = useState(false);
   const isAthlete = role === "atleta";
   const token = isAthlete ? user?.accessToken : null;
   const [resumeAt, setResumeAt] = useState(0);
@@ -76,9 +77,11 @@ export default function Detail({
   useEffect(() => {
     if (!selectedVideo?.id || !user?.accessToken || role !== "atleta") return;
     let active = true;
+    setRatingBusy(true);
     getMyVideoRating(selectedVideo.id, user.accessToken)
       .then((rating) => active && setMyBackendRating(rating?.gostou ?? null))
-      .catch(() => active && setMyBackendRating(null));
+      .catch(() => {})
+      .finally(() => { if (active) setRatingBusy(false); });
     return () => { active = false; };
   }, [selectedVideo?.id, user?.accessToken, role]);
 
@@ -91,7 +94,9 @@ export default function Detail({
       const comment = await addVideoComment(selectedVideo, text, user.accessToken);
       const name = user.name;
       const initials = name.split(/[.\s_-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "U";
-      setComments((current) => [{ id: comment.id, initials, name, text: comment.conteudo }, ...current]);
+      setComments((current) => [{
+        id: comment.id, authorId: user.id, initials, name, text: comment.conteudo, liked: comment.gostou ?? null,
+      }, ...current]);
       setCommentText("");
       setActionError("");
     } catch (error) { setActionError(error.message); }
@@ -126,11 +131,14 @@ export default function Detail({
   };
 
   const chooseRating = async (liked) => {
+    if (ratingBusy) return;
+    setRatingBusy(true);
     try {
       await rateVideo(selectedVideo, liked);
       setMyBackendRating(liked);
       setActionError("");
     } catch (error) { setActionError(error.message); }
+    finally { setRatingBusy(false); }
   };
 
   if (loading) return <main className="wrap page"><p role="status">Carregando vídeo…</p></main>;
@@ -176,11 +184,11 @@ export default function Detail({
               role="group"
               aria-label="Sua avaliação"
             >
-              <button type="button" className={myBackendRating === false ? "selected" : ""} aria-label="Não gostei" aria-pressed={myBackendRating === false} onClick={() => chooseRating(false)}><ThumbsDown size={22} /></button>
-              <button type="button" className={myBackendRating === true ? "selected" : ""} aria-label="Gostei" aria-pressed={myBackendRating === true} onClick={() => chooseRating(true)}><ThumbsUp size={22} /></button>
+              <button type="button" disabled={ratingBusy} className={myBackendRating === false ? "selected" : ""} aria-label="Não gostei" aria-pressed={myBackendRating === false} onClick={() => chooseRating(false)}><ThumbsDown size={22} /></button>
+              <button type="button" disabled={ratingBusy} className={myBackendRating === true ? "selected" : ""} aria-label="Gostei" aria-pressed={myBackendRating === true} onClick={() => chooseRating(true)}><ThumbsUp size={22} /></button>
             </div>
             <span className="video-rating-status" role="status">
-              {myBackendRating === null ? "Ainda não avaliado" : myBackendRating ? "Você gostou deste conteúdo" : "Você não gostou deste conteúdo"}
+              {myBackendRating == null ? "Ainda não avaliado" : myBackendRating ? "Você gostou deste conteúdo" : "Você não gostou deste conteúdo"}
             </span>
           </section>
         )}
@@ -215,12 +223,14 @@ export default function Detail({
             <textarea
               id="video-comment"
               data-testid="video-comment"
+              aria-describedby="comment-rating-note"
               value={commentText}
               onChange={(event) => setCommentText(event.target.value)}
               placeholder="O que achou deste vídeo?"
               rows={3}
               required
             />
+            <small id="comment-rating-note">Se você avaliar este vídeo, sua avaliação aparecerá junto ao comentário.</small>
             <button
               className="green"
               type="submit"
@@ -232,15 +242,25 @@ export default function Detail({
         )}
         {actionError && <p role="alert">{actionError}</p>}
         {loadError && <p role="alert">{loadError}</p>}
-        {comments.map(({ id, initials, name, text }, index) => (
-          <div className="comment" key={id || `${name}-${index}`}>
-            <b>{initials}</b>
-            <span>
-              <strong>{name}</strong>
-              {text}
-            </span>
-          </div>
-        ))}
+        {comments.map(({ id, authorId, initials, name, text, liked }, index) => {
+          const rating = isAthlete && user?.id && authorId === user.id && myBackendRating !== undefined
+            ? myBackendRating : liked;
+          return (
+            <div className="comment" key={id || `${name}-${index}`}>
+              <b>{initials}</b>
+              <div className="comment-content">
+                <div className="comment-byline">
+                  <strong>{name}</strong>
+                  {typeof rating === "boolean" && <small className="comment-rating">
+                    {rating ? <ThumbsUp size={14} aria-hidden="true" /> : <ThumbsDown size={14} aria-hidden="true" />}
+                    {rating ? "Gostou do vídeo" : "Não gostou do vídeo"}
+                  </small>}
+                </div>
+                {text}
+              </div>
+            </div>
+          );
+        })}
       </div>
       <aside className="side-videos">
         <h2>Continue evoluindo</h2>
