@@ -60,6 +60,7 @@ export function mapVideo(video) {
     mediaUrl,
     downloadUrl: uploaded ? `${mediaUrl}?download=1` : null,
     categories,
+    recommendationCategory: video.categoria_recomendacao,
     rating: Number(video.avaliacao_media || 0) * 5,
     totalRatings: video.total_avaliacoes || 0,
     status: video.situacao,

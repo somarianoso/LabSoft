@@ -1,17 +1,31 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
-let server, services;
+let server, services, VideoCard;
 before(async () => {
   server = await createServer({
     root: fileURLToPath(new URL("..", import.meta.url)),
     server: { middlewareMode: true }, appType: "custom",
   });
   services = await server.ssrLoadModule("/src/services/wellflix.js");
+  VideoCard = (await server.ssrLoadModule("/src/components/VideoCard.jsx")).default;
 });
 after(async () => { await server?.close(); });
+
+test("card explica apenas recomendações com categoria informada pelo Catálogo", () => {
+  const renderCard = (category) => renderToStaticMarkup(React.createElement(VideoCard, {
+    video: services.mapVideo({ titulo: "Alongamento", categoria_recomendacao: category }),
+  }));
+  const personalized = renderCard("Yoga");
+  assert.match(personalized, /Por que este vídeo\?/);
+  assert.match(personalized, /Seu histórico recente inclui a categoria Yoga/);
+  assert.match(personalized, /aria-describedby=/);
+  assert.doesNotMatch(renderCard(null), /Por que este vídeo\?/);
+});
 
 test("estúdio envia o arquivo e o token como multipart", async (t) => {
   const form = new FormData();

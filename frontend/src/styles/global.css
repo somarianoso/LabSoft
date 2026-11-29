@@ -1482,6 +1482,12 @@ textarea:focus-visible {
   gap: 7px;
   min-height: 38px;
 }
+.video-recommendation {
+  margin: .65rem 0 0;
+  color: #cbd5e1;
+  font-size: .8rem;
+  line-height: 1.45;
+}
 .community-rating {
   color: #cbd5e1;
   font-weight: 600;

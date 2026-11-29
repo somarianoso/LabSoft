@@ -52,16 +52,29 @@ class PreferenciasTest(unittest.TestCase):
 
     def test_cinco_distintos_e_ordem_por_preferencia(self):
         for vid in self.ids[:5]:
-            self.assertFalse(self.feed()["personalizada"])
+            feed = self.feed()
+            self.assertFalse(feed["personalizada"])
+            self.assertTrue(all(row["categoria_recomendacao"] is None for row in feed["recomendacoes"]))
             for _ in range(2):
                 self.assertEqual(self.play(vid).status_code, 200)
         feed = self.feed(self.ids[4])
         self.assertTrue(feed["personalizada"])
         self.assertEqual(feed["recomendacoes"][0]["id"], str(self.ids[5]))
+        self.assertEqual(feed["recomendacoes"][0]["categoria_recomendacao"], "Yoga")
         self.assertNotIn(str(self.ids[4]), [item["id"] for item in feed["recomendacoes"]])
         self.user["id"] = str(uuid4())
         self.assertFalse(self.feed()["personalizada"])
         self.assertIsNone(self.feed()["continuar"])
+
+    def test_motivo_usa_categoria_mais_frequente_e_omite_sem_afinidade(self):
+        for vid in self.ids[:5]:
+            self.play(vid).raise_for_status()
+        self.conn.execute("INSERT INTO categorias_video SELECT %s, id FROM categorias WHERE nome = 'Basquete'",
+                          (self.ids[5],))
+        self.conn.execute("DELETE FROM categorias_video WHERE video_id = %s", (self.ids[6],))
+        cards = {row["id"]: row for row in self.feed()["recomendacoes"]}
+        self.assertEqual(cards[str(self.ids[5])]["categoria_recomendacao"], "Yoga")
+        self.assertIsNone(cards[str(self.ids[6])]["categoria_recomendacao"])
 
     def test_retomada_reenvio_fim_e_arquivamento(self):
         first, last = self.ids[:2]
