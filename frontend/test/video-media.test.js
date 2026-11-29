@@ -50,3 +50,28 @@ test("prévia do upload usa credencial do moderador e entrega o arquivo ao playe
   });
   assert.equal(await services.getUploadedPreview("id", "moderador", signal), blob);
 });
+
+test("preferências esperam o progresso pendente da mesma conta", async (t) => {
+  let confirmSave;
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push(url);
+    assert.equal(options.headers.Authorization, "Bearer atleta");
+    if (options.method === "PUT") {
+      assert.equal(options.keepalive, true);
+      assert.equal(JSON.parse(options.body).posicao_segundos, 12.5);
+      await new Promise((resolve) => { confirmSave = resolve; });
+      return { ok: true, json: async () => ({ data: {} }) };
+    }
+    return { ok: true, json: async () => ({
+      data: { continuar: { id: "vid", posicao_segundos: 12.5 }, recomendacoes: [] },
+    }) };
+  });
+  const save = services.savePlayback("vid", "sessao", { posicao_segundos: 12.5 }, "atleta", true);
+  const preferences = services.getPreferences("atleta", "vid");
+  assert.equal(requests.length, 1);
+  confirmSave();
+  await save;
+  assert.equal((await preferences).resume.resumeAt, 12.5);
+  assert.ok(requests[1].endsWith("/api/preferencias/me?video_atual=vid"));
+});

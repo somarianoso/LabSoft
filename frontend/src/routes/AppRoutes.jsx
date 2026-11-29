@@ -61,6 +61,7 @@ export default function AppRoutes({
   if (page === "detalhe") {
     return (
       <Detail
+        key={`${selectedVideo?.id}-${user?.id}-${role}`}
         go={go}
         video={selectedVideo}
         user={user}
@@ -75,6 +76,8 @@ export default function AppRoutes({
   const Page = routes[page] || Home;
   return (
     <Page
+      key={page === "home" ? `${user?.id}-${role}` : page}
+      {...(page === "home" && role === "atleta" ? { user } : {})}
       {...(routesWithNavigation.has(page) ? { go } : {})}
       {...(page === "trilhas" ? { user, customTrails, trailsLoading, trailsError, deleteCustomTrail, removeVideoFromCustomTrail } : {})}
       {...(page === "profissionais"

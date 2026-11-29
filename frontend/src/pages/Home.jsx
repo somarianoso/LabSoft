@@ -4,13 +4,25 @@ import { cats, img } from "../data/content.js";
 import Expert from "../components/Expert.jsx";
 import SectionTitle from "../components/SectionTitle.jsx";
 import VideoCard from "../components/VideoCard.jsx";
-import { getCategories, getProfessionals, getVideos } from "../services/wellflix.js";
+import { getCategories, getPreferences, getProfessionals, getVideos } from "../services/wellflix.js";
 
-export default function Home({ go }) {
+export default function Home({ go, user }) {
   const [content, setContent] = useState({ categories: [], videos: [], professionals: [] });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const leadVideo = content.videos[0] || null;
+  const [preferences, setPreferences] = useState(null);
+  const resume = preferences?.resume;
+  const leadVideo = resume || content.videos[0] || null;
+  const suggestions = preferences?.recommendations || content.videos.slice(0, 4);
+
+  useEffect(() => {
+    if (!user?.accessToken) return;
+    let active = true;
+    getPreferences(user.accessToken).then((data) => {
+      if (active) setPreferences(data);
+    }).catch((err) => { if (active) setError(err.message); });
+    return () => { active = false; };
+  }, [user?.accessToken]);
 
   useEffect(() => {
     let active = true;
@@ -66,12 +78,14 @@ export default function Home({ go }) {
             }
           }}
         >
-          <img src={img.athlete} alt="Atleta em movimento" />
+          <img src={resume?.[3] || img.athlete} alt={resume ? "" : "Atleta em movimento"} />
           <div className="featured">
             {leadVideo ? <>
-              <span>EM DESTAQUE · {leadVideo[2]}</span>
+              <span>{resume ? "CONTINUAR ASSISTINDO" : "EM DESTAQUE"} · {leadVideo[2]}</span>
               <strong>{leadVideo[0]}</strong>
-              <small>Com {leadVideo.professional || "Profissional WellFlix"} <ChevronRight size={12} /></small>
+              <small>{resume
+                ? `Retomar em ${Math.floor(resume.resumeAt / 60)}:${String(Math.floor(resume.resumeAt % 60)).padStart(2, "0")}`
+                : `Com ${leadVideo.professional || "Profissional WellFlix"}`} <ChevronRight size={12} /></small>
             </> : <>
               <span>{loading ? "CARREGANDO DO CATÁLOGO" : "CATÁLOGO WELLFLIX"}</span>
               <strong>{loading ? "Buscando conteúdo publicado…" : "Nenhum vídeo publicado disponível"}</strong>
@@ -104,16 +118,16 @@ export default function Home({ go }) {
       </section>
       <section className="section wrap">
         <SectionTitle
-          eyebrow="EM ALTA"
-          title="Conteúdos que movem atletas"
+          eyebrow={preferences ? "PARA VOCÊ" : "EM ALTA"}
+          title={preferences ? "Vídeos recomendados" : "Conteúdos que movem atletas"}
           action="Explorar conteúdos →"
           onAction={() => go("explorar")}
         />
         <div className="video-grid">
-          {content.videos.slice(0, 4).map((video) => (
-            <VideoCard key={video[0]} video={video} go={go} />
+          {suggestions.map((video) => (
+            <VideoCard key={video.id} video={video} go={go} />
           ))}
-          {!loading && content.videos.length === 0 && <p role="status">Nenhum vídeo publicado disponível.</p>}
+          {!loading && suggestions.length === 0 && <p role="status">Nenhum vídeo publicado disponível.</p>}
         </div>
       </section>
       <section className="trust wrap">

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Check,
   ListPlus,
@@ -10,7 +10,8 @@ import {
 import { img } from "../data/content.js";
 import VideoCard from "../components/VideoCard.jsx";
 import DownloadButton from "../components/DownloadButton.jsx";
-import { addVideoComment, getMyVideoRating, getNextVideos, getVideo } from "../services/wellflix.js";
+import PlaybackPlayer from "../components/PlaybackPlayer.jsx";
+import { addVideoComment, getMyVideoRating, getNextVideos, getPreferences, getVideo } from "../services/wellflix.js";
 
 export default function Detail({
   go,
@@ -34,6 +35,12 @@ export default function Detail({
   const [comments, setComments] = useState([]);
   const [myBackendRating, setMyBackendRating] = useState(null);
   const isAthlete = role === "atleta";
+  const token = isAthlete ? user?.accessToken : null;
+  const [resumeAt, setResumeAt] = useState(0);
+  const refreshSuggestions = useCallback(() => {
+    getPreferences(token, video.id).then((prefs) => setRelatedVideos(prefs.recommendations))
+      .catch((error) => setActionError(error.message));
+  }, [token, video?.id]);
 
   useEffect(() => {
     let active = true;
@@ -46,13 +53,25 @@ export default function Detail({
         setSelectedVideo(detail);
         setComments(detail.comments || []);
       }
-      const next = detail.id ? await getNextVideos(detail.id).catch(() => []) : [];
-      if (active) setRelatedVideos(next);
+      if (token && detail.id) {
+        try {
+          const prefs = await getPreferences(token, detail.id);
+          if (active) {
+            setRelatedVideos(prefs.recommendations);
+            setResumeAt(prefs.resume?.id === detail.id ? prefs.resume.resumeAt : 0);
+          }
+        } catch (error) {
+          if (active) setActionError(error.message);
+        }
+      } else if (detail.id) {
+        const next = await getNextVideos(detail.id).catch(() => []);
+        if (active) setRelatedVideos(next);
+      }
     };
     load().catch((error) => active && setLoadError(error.message))
       .finally(() => active && setLoading(false));
     return () => { active = false; };
-  }, [video?.id]);
+  }, [video?.id, token]);
 
   useEffect(() => {
     if (!selectedVideo?.id || !user?.accessToken || role !== "atleta") return;
@@ -121,7 +140,9 @@ export default function Detail({
     <main className="wrap page detail">
       <div className="detail-main">
         <div className="player" data-testid="video-player">
-          {selectedVideo.mediaUrl ? <video key={selectedVideo.id} src={selectedVideo.mediaUrl} poster={selectedVideo[3] || img.athlete} controls playsInline preload="metadata" /> : <img src={selectedVideo[3] || img.athlete} alt={selectedVideo[0]} />}
+          {selectedVideo.mediaUrl ? <PlaybackPlayer key={selectedVideo.id} video={selectedVideo} poster={selectedVideo[3] || img.athlete}
+            token={token} resumeAt={resumeAt} onFirstSaved={refreshSuggestions} onSaveError={setActionError} />
+            : <img src={selectedVideo[3] || img.athlete} alt={selectedVideo[0]} />}
         </div>
         <span className="video-meta">{selectedVideo[1].toUpperCase()} · CONTEÚDO CERTIFICADO</span>
         <h1 data-testid="video-title">{selectedVideo[0]}</h1>
@@ -224,7 +245,7 @@ export default function Detail({
       <aside className="side-videos">
         <h2>Continue evoluindo</h2>
         {relatedVideos.slice(0, 3).map((v) => (
-          <VideoCard key={v[0]} video={v} go={go} />
+          <VideoCard key={v.id} video={v} go={go} />
         ))}
       </aside>
       {showTrailDialog && (

@@ -1,0 +1,75 @@
+import { useEffect, useRef } from "react";
+import { savePlayback } from "../services/wellflix.js";
+
+export default function PlaybackPlayer({ video, poster, token, resumeAt, onFirstSaved, onSaveError }) {
+  const player = useRef(null);
+  useEffect(() => {
+    if (!token) return;
+    const el = player.current;
+    let session, version = 0, lastPosition, lastAttempt = 0, lastSavedPosition;
+    let active = true, notified = false, finished = false;
+
+    function save(keepalive = false) {
+      if (!session || !Number.isFinite(lastPosition)) return;
+      if (!finished && lastPosition === lastSavedPosition) return;
+      lastSavedPosition = lastPosition;
+      lastAttempt = Date.now();
+      const progress = { versao: ++version, posicao_segundos: lastPosition, concluido: finished };
+      savePlayback(video.id, session, progress, token, keepalive).then(() => {
+        if (active && !notified) {
+          notified = true;
+          onFirstSaved();
+        }
+      }).catch(() => {
+        if (active && version === progress.versao) {
+          lastSavedPosition = undefined;
+          onSaveError("Não foi possível salvar seu progresso.");
+        }
+      });
+    }
+    function restore() {
+      if (!session && resumeAt > 0 && resumeAt < el.duration) el.currentTime = resumeAt;
+    }
+    function playing() {
+      if (!session || finished) {
+        session = crypto.randomUUID();
+        version = 0;
+        finished = false;
+        notified = false;
+        lastSavedPosition = undefined;
+      }
+      lastPosition = el.currentTime;
+      save();
+    }
+    function tick() {
+      lastPosition = el.currentTime;
+      if (!finished && Date.now() - lastAttempt >= 10000) save();
+    }
+    function flush() {
+      if (!finished) {
+        lastPosition = el.currentTime;
+        save(true);
+      }
+    }
+    function end() {
+      lastPosition = el.currentTime;
+      finished = true;
+      save(true);
+    }
+    function visibility() { if (document.hidden) flush(); }
+    const events = { loadedmetadata: restore, playing, timeupdate: tick, pause: flush, seeked: flush, ended: end };
+    for (const [name, handler] of Object.entries(events)) el.addEventListener(name, handler);
+    if (el.readyState >= 1) restore();
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      active = false;
+      for (const [name, handler] of Object.entries(events)) el.removeEventListener(name, handler);
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", visibility);
+      flush();
+    };
+  }, [video.id, token, resumeAt, onFirstSaved, onSaveError]);
+
+  return <video ref={player} src={video.mediaUrl} poster={poster} controls playsInline preload="metadata" />;
+}

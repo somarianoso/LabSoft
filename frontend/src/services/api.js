@@ -17,13 +17,13 @@ export function serviceUrl(service, path) {
   return `${baseUrl.replace(/\/$/, "")}${path}`;
 }
 
-export async function apiRequest(service, path, { method = "GET", body, token, signal, responseType } = {}) {
+export async function apiRequest(service, path, { method = "GET", body, token, signal, responseType, keepalive = false } = {}) {
   const url = serviceUrl(service, path);
   const multipart = body instanceof FormData;
   let response;
   try {
     response = await fetch(url, {
-      method, signal,
+      method, signal, keepalive,
       headers: {
         ...(body === undefined || multipart ? {} : { "Content-Type": "application/json" }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),

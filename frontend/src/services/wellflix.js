@@ -144,6 +144,31 @@ export async function getNextVideos(id) {
   return (await apiRequest("catalog", `/api/videos/${id}/proximos`)).map(mapVideo);
 }
 
+// A tela inicial deve ler o progresso que o player acabou de enviar ao sair.
+const pendingPlayback = new Map();
+
+export function savePlayback(videoId, sessionId, progress, token, keepalive = false) {
+  const pending = pendingPlayback.get(token) || new Set();
+  pendingPlayback.set(token, pending);
+  const request = apiRequest("catalog", `/api/videos/${videoId}/reproducoes/${sessionId}`, {
+    method: "PUT", body: progress, token, keepalive,
+  });
+  pending.add(request);
+  return request.finally(() => {
+    pending.delete(request);
+    if (pending.size === 0) pendingPlayback.delete(token);
+  });
+}
+
+export async function getPreferences(token, currentVideoId) {
+  await Promise.allSettled(pendingPlayback.get(token) || []);
+  const query = currentVideoId ? `?video_atual=${encodeURIComponent(currentVideoId)}` : "";
+  const data = await apiRequest("catalog", `/api/preferencias/me${query}`, { token });
+  const resume = data.continuar ? mapVideo(data.continuar) : null;
+  if (resume) resume.resumeAt = data.continuar.posicao_segundos;
+  return { resume, recommendations: data.recomendacoes.map(mapVideo) };
+}
+
 export async function getProfessionals({ query, category } = {}) {
   const professionals = (await apiRequest("creator", "/api/profissionais")).map(mapProfessional);
   return professionals.filter((professional) =>
