@@ -147,10 +147,10 @@ ON CONFLICT DO NOTHING;
 
 Depois, entre pelo site selecionando **Administrador**. O painel está em `/administrador`.
 
-## Prontidão do Catálogo
+## Prontidão dos microsserviços
 
-Abra `https://wellflix-catalogo-luis.onrender.com/ready` após publicar a rota. Em outro ambiente, acrescente `/ready` à URL do serviço de Catálogo. Localmente, o endereço padrão é `http://localhost:8004/ready`.
+Após publicar, copie a URL pública do serviço no Render e acrescente `/ready` na barra de endereços. No Catálogo, por exemplo, abra `https://wellflix-catalogo-luis.onrender.com/ready`. As portas locais são 8001 para Identidade, 8002 para Conta, 8003 para Profissionais e 8004 para Catálogo.
 
-A resposta `200` com `status: ready` indica que o PostgreSQL respondeu e registrou todas as migrações da versão. Uma resposta `503` com `BANCO_INDISPONIVEL` indica falha ao consultar o banco. O código `MIGRACOES_PENDENTES` indica que a tabela de controle ainda não existe ou que faltam migrações registradas.
+A resposta `200` com `status: ready` indica que o PostgreSQL respondeu e registrou todas as migrações do próprio serviço. Uma resposta `503` com `BANCO_INDISPONIVEL` indica falha ao consultar o banco. O código `MIGRACOES_PENDENTES` indica que a tabela de controle ainda não existe ou que faltam migrações registradas.
 
-O Blueprint usa `/health` durante a recuperação do PostgreSQL. Após confirmar `200` em `/ready`, configure essa rota na seção **Health Checks** das configurações do Catálogo no Render. Se o serviço é gerenciado pelo Blueprint, ajuste `healthCheckPath` para `/ready` apenas no bloco do Catálogo. Acompanhe o Kafka em `/status`.
+O Blueprint usa `/health` durante a recuperação do PostgreSQL. Após confirmar `200` em `/ready` para um serviço, configure essa rota na seção **Health Checks** desse serviço no Render. Se o serviço é gerenciado pelo Blueprint, ajuste `healthCheckPath` para `/ready` no bloco correspondente. Acompanhe o Kafka em `/status`.

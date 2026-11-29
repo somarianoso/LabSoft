@@ -159,7 +159,7 @@ def instalar(app: FastAPI, servico: str) -> None:
             origem = request.headers.get("x-servico-origem")
             quem = f" (chamado por {origem})" if origem else ""
             caminho = request.url.path
-            nivel = logging.DEBUG if caminho in ("/health", "/status", "/") else logging.INFO
+            nivel = logging.DEBUG if caminho in ("/health", "/ready", "/status", "/") else logging.INFO
             _log_http.log(nivel, "%s %s -> %s em %.0f ms%s", request.method, caminho, status, ms, quem)
             try:
                 cliente_id = getattr(request.state, "cliente_id", None)
