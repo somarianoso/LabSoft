@@ -26,7 +26,7 @@ const pathsByPage = {
   perfil: "/meu-perfil",
   detalhe: "/detalhe",
   moderador: "/moderador",
-  administrador: "/administrador",
+  consumo: "/moderador/consumo",
   cadastro: "/cadastro",
   login: "/entrar",
   checkout: "/checkout",
@@ -36,12 +36,13 @@ const pagesByPath = Object.fromEntries(
 );
 
 function pageFromLocation() {
+  if (window.location.pathname === "/administrador") return "consumo";
   return pagesByPath[window.location.pathname] || "home";
 }
 
-function roleForPage(page) {
-  if (page === "administrador") return "administrador";
-  if (page === "moderador") return "moderador";
+function roleForPage(page, activeRole) {
+  if (page === "moderador" || page === "consumo") return "moderador";
+  if (activeRole && activeRole !== "administrador") return activeRole;
   if (page === "estudio") return "profissional";
   return "atleta";
 }
@@ -52,7 +53,7 @@ export default function App() {
   const savedSession = readSession();
   const [page, setPage] = useState(initialPage);
   const [role, setRole] = useState(
-    savedSession?.role || initialHistoryState.role || roleForPage(initialPage),
+    roleForPage(initialPage, savedSession?.role || initialHistoryState.role),
   );
   const [menu, setMenu] = useState(false);
   const [authSession, setAuthSession] = useState(savedSession);
@@ -81,7 +82,7 @@ export default function App() {
       const state = navigationState || {};
 
       setPage(restoredPage);
-      setRole(state.role || roleForPage(restoredPage));
+      setRole(roleForPage(restoredPage, state.role));
       setSelectedVideo(state.selectedVideo || null);
       setExploreCategory(state.exploreCategory || "Todos");
       setExploreType(state.exploreType || "videos");
@@ -205,15 +206,12 @@ export default function App() {
   const login = (session) => {
     saveSession(session);
     setAuthSession(session);
-    setRole(session.role);
-    go(session.role === "administrador" ? "administrador" : "home", undefined, session.role);
+    go(session.role === "moderador" ? "moderador" : "home", undefined, session.role);
   };
   const switchRole = (nextRole) => {
     if (!user?.roles?.includes(nextRole)) return;
     go(
-      nextRole === "administrador"
-        ? "administrador"
-        : nextRole === "moderador"
+      nextRole === "moderador"
         ? "moderador"
         : nextRole === "profissional"
           ? "estudio"

@@ -12,13 +12,13 @@ from backend.services.shared.database import connection_factory
 
 router = APIRouter(prefix="/api/admin")
 connection = connection_factory("identidade")
-Admin = Annotated[dict, Depends(require_role("administrador"))]
+Moderador = Annotated[dict, Depends(require_role("moderador"))]
 SERVICOS = ("identidade", "conta", "profissionais", "catalogo")
 TARIFA_MICRORREAIS_POR_MS = 10
 
 
 @router.get("/clientes")
-def clientes(user: Admin, response: Response, busca: Annotated[str, Query(max_length=120)] = ""):
+def clientes(user: Moderador, response: Response, busca: Annotated[str, Query(max_length=120)] = ""):
     response.headers["Cache-Control"] = "no-store"
     with connection() as conn:
         rows = conn.execute("""
@@ -43,7 +43,7 @@ def carregar_consumo(servico, cliente_id, inicio, fim):
 
 
 @router.get("/clientes/{cliente_id}/consumo")
-def historico(cliente_id: UUID, user: Admin, response: Response, dias: Literal["7", "30", "90"] = "30"):
+def historico(cliente_id: UUID, user: Moderador, response: Response, dias: Literal["7", "30", "90"] = "30"):
     response.headers["Cache-Control"] = "no-store"
     with connection() as conn:
         existe = conn.execute("""

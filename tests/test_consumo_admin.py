@@ -26,13 +26,25 @@ class AcessoAdminTest(unittest.TestCase):
     def test_rotas_administrativas_negam_outros_papeis(self):
         for url in ("/api/admin/clientes", f"/api/admin/clientes/{uuid4()}/consumo"):
             self.assertEqual(self.client.get(url).status_code, 401)
-            for role in ("atleta", "profissional", "moderador"):
+            for role in ("atleta", "profissional", "administrador"):
                 jwt = issue_token(str(uuid4()), [role], role)
                 self.assertEqual(self.client.get(url, headers={"Authorization": f"Bearer {jwt}"}).status_code, 403)
 
+    def test_moderador_acessa_rotas_de_consumo(self):
+        token = issue_token(str(uuid4()), ["moderador"], "moderador")
+        headers = {"Authorization": f"Bearer {token}"}
+        with patch.object(administracao, "connection") as connection:
+            cursor = connection.return_value.__enter__.return_value.execute.return_value
+            cursor.fetchall.return_value = []
+            cursor.fetchone.return_value = None
+            self.assertEqual(self.client.get("/api/admin/clientes", headers=headers).status_code, 200)
+            self.assertEqual(
+                self.client.get(f"/api/admin/clientes/{uuid4()}/consumo", headers=headers).status_code, 404,
+            )
+
     def test_rota_interna_exige_token_de_identidade(self):
         url = f"/internal/consumo/{uuid4()}?inicio=2026-11-01T00:00:00Z&fim=2026-11-28T00:00:00Z"
-        token = issue_token(str(uuid4()), ["administrador"], "administrador")
+        token = issue_token(str(uuid4()), ["moderador"], "moderador")
         self.assertEqual(self.client.get(url, headers={"Authorization": f"Bearer {token}"}).status_code, 401)
         token = issue_service_token("conta")
         self.assertEqual(self.client.get(url, headers={"Authorization": f"Bearer {token}"}).status_code, 403)
@@ -64,7 +76,7 @@ class ConsumoTest(unittest.TestCase):
 
         self.client = self.enterContext(TestClient(app))
         self.athlete = self.account("atleta", "Ana Cliente", "00000000001")
-        self.admin = self.account("administrador", "Admin", "00000000002")
+        self.moderator = self.account("moderador", "Moderador", "00000000002")
 
     def account(self, role, name, cpf):
         uid = self.conn.execute("""
@@ -86,7 +98,7 @@ class ConsumoTest(unittest.TestCase):
             INSERT INTO consumo_cliente (usuario_id, metodo, operacao, duracao_ms, ocorrido_em)
             VALUES (%s, 'GET', '/api/antiga', 2000, now() - interval '60 days')
         """, (self.athlete,))
-        headers = self.headers(self.admin, "administrador")
+        headers = self.headers(self.moderator, "moderador")
         clientes = self.client.get("/api/admin/clientes?busca=Ana", headers=headers)
         self.assertEqual([r["id"] for r in clientes.json()["data"]], [str(self.athlete)])
         with patch.object(administracao.clients, "call", side_effect=HTTPException(503)):

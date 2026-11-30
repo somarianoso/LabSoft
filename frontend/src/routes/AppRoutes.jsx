@@ -61,11 +61,11 @@ export default function AppRoutes({
   if (page === "checkout") {
     return <Checkout plan={selectedPlan} go={go} user={user} />;
   }
-  if (page === "administrador") {
-    if (!user?.roles?.includes("administrador")) {
+  if (page === "consumo") {
+    if (!user?.roles?.includes("moderador")) {
       return <main className="wrap page">
-        <h1>Área administrativa</h1>
-        <p role="alert">Entre com uma conta de administrador para acessar o painel.</p>
+        <h1>Consumo dos clientes</h1>
+        <p role="alert">Entre com uma conta de moderador para acessar o painel.</p>
         {!user && <button className="green" onClick={() => go("login")}>Entrar</button>}
       </main>;
     }

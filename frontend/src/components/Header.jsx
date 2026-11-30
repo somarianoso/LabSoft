@@ -13,14 +13,14 @@ import { img } from "../data/content.js";
 export default function Header({ page, role, go, switchRole, menu, setMenu, user, logout }) {
   const availableRoles = user?.roles || [];
   const roleName =
-    role === "administrador" ? "Administrador" : role === "moderador"
+    role === "moderador"
       ? "Moderador"
       : role === "profissional"
         ? "Profissional"
         : "Atleta";
   const navItems =
-    role === "administrador" ? [["administrador", "Consumo dos clientes"]] : role === "moderador"
-      ? [["moderador", "Painel Moderador"]]
+    role === "moderador"
+      ? [["moderador", "Painel Moderador"], ["consumo", "Consumo dos clientes"]]
       : role === "profissional"
         ? [
             ["home", "Início"],
@@ -46,7 +46,7 @@ export default function Header({ page, role, go, switchRole, menu, setMenu, user
         className="logo"
         onClick={() =>
           go(
-            role === "administrador" ? "administrador" : role === "moderador"
+            role === "moderador"
               ? "moderador"
               : role === "profissional"
                 ? "estudio"
@@ -99,11 +99,6 @@ export default function Header({ page, role, go, switchRole, menu, setMenu, user
             {availableRoles.includes("moderador") && (
               <button className={role === "moderador" ? "selected" : ""} onClick={() => switchRole("moderador")}>
                 <ShieldCheck size={14} /> Moderador
-              </button>
-            )}
-            {availableRoles.includes("administrador") && (
-              <button className={role === "administrador" ? "selected" : ""} onClick={() => switchRole("administrador")}>
-                <ShieldCheck size={14} /> Administrador
               </button>
             )}
           </div>

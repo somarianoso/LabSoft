@@ -16,7 +16,7 @@ export function readSession() {
   try {
     const value = JSON.parse(window.localStorage.getItem(demoSessionKey) || "null");
     if (!value?.accessToken || !value?.user) return null;
-    if (tokenExpired(value.accessToken)) {
+    if (value.user.roles?.includes("administrador") || tokenExpired(value.accessToken)) {
       window.localStorage.removeItem(demoSessionKey);
       return null;
     }
