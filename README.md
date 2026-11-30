@@ -17,9 +17,10 @@ frontend/                           # FRONTEND (Static Site no Render)
       ├── main.jsx                 # monta a aplicação React e importa o CSS global
       ├── App.jsx                  # estado geral, navegação e dados locais
       ├── routes/AppRoutes.jsx
-      ├── pages/                   # telas por funcionalidade
+      ├── pages/                   # telas por funcionalidade (inclui Settings.jsx)
       ├── components/              # componentes reutilizáveis
       ├── data/                    # conteúdo e planos estáticos
+      ├── services/                # chamadas às APIs, sessão e preferências locais
       └── styles/global.css
 backend/                            # BACKEND (Web Services Python no Render)
   └── services/
@@ -32,7 +33,7 @@ backend/                            # BACKEND (Web Services Python no Render)
       └── shared/                   # conexão, autenticação, eventos Kafka, migrations
 render.yaml                         # blueprint dos quatro serviços e do frontend
 docker-compose.yml                  # PostgreSQL + Kafka para desenvolvimento local
-scripts/                            # rodar_local.sh, parar_local.sh, demo_integracao.py
+scripts/                            # rodar_local.sh, parar_local.sh, demo_integracao.py, gerar_fotos.py
 selenium/                           # testes automatizados do frontend
 tests/test_moderator.py             # teste Selenium avulso do moderador (fora da suíte)
 docs/                               # documentação
@@ -48,7 +49,12 @@ docs/                               # documentação
 - **CSS** da aplicação está concentrado em `frontend/src/styles/global.css`.
 - **Lucide React** fornece ícones.
 - **Navegação:** `frontend/src/App.jsx` traduz caminhos em páginas e usa o histórico do navegador; `frontend/src/routes/AppRoutes.jsx` seleciona e renderiza cada tela.
-- **Dados:** `frontend/src/data/content.js` e `frontend/src/data/plans.js` contêm dados estáticos. Trilhas personalizadas e avaliações de vídeo ficam no `localStorage`.
+- **Dados:** `frontend/src/data/content.js` e `frontend/src/data/plans.js` contêm dados estáticos. Contas, trilhas, avaliações e histórico vêm dos microsserviços.
+- **Imagens:** fotos gratuitas do Pexels em tons naturais puxados para a marca (sombras verdes, vinheta escura e brilho verde; comida com cores reais) por `python scripts/gerar_fotos.py` (requer Pillow). Ficam em `frontend/public/assets/capas/` (3 por categoria, WebP 1280x800) e `frontend/public/assets/profissionais/` (8 retratos). `categoryImage` e `professionalImage`, em `frontend/src/services/wellflix.js`, escolhem a imagem a partir do id, sempre a mesma para o mesmo vídeo ou profissional. Créditos e licença: [docs/produto/Créditos das fotos.md](./docs/produto/Cr%C3%A9ditos%20das%20fotos.md).
+- **Plano do atleta:** `usePlanAccess` (`frontend/src/services/planAccess.js`) marca vídeos e categorias fora do plano e mostra o upgrade no detalhe; é visual, o backend não bloqueia por plano. Sugestões de produto em [docs/produto/Sugestões de streaming por assinatura.md](./docs/produto/Sugest%C3%B5es%20de%20streaming%20por%20assinatura.md).
+- **Explorar:** o filtro de avaliação começa desmarcado, para que vídeos recém-publicados (ainda sem nota) apareçam.
+- **Assistente:** a busca do Explorar entende frases como “treino curto pra joelho” (categoria por sinônimo, duração e avaliação) direto no navegador, sem custo (`frontend/src/services/assistant.js`). O botão **Dúvidas?** abre um chat que responde na hora sobre planos, conta e trilhas e indica vídeos reais; quando o serviço de catálogo tem `ANTHROPIC_API_KEY`, as respostas passam a vir da Claude (`backend/services/catalogo/assistente.py`). O painel do chat só é baixado quando alguém o abre.
+- **Preferências:** a página **Configurações** (`/configuracoes`, ícone de engrenagem no cabeçalho) guarda no `localStorage` do navegador o tema (escuro, a identidade preta com degradê verde, ou claro; também pelo botão ☀/☾ do cabeçalho), o tamanho do texto, a densidade das listas, a redução de animações, a página aberta após o login, a explicação das recomendações, a velocidade padrão do player e se ele retoma de onde parou. Nada disso altera o banco nem os microsserviços (`frontend/src/services/preferences.js`).
 - **Comportamentos de demonstração:** pagamento, publicação e moderação ainda não persistem em um serviço de backend.
 
 ### Principais áreas do frontend
@@ -59,7 +65,10 @@ docs/                               # documentação
 | `frontend/src/components/` | Cabeçalho, rodapé, cartões, filtros, métricas e elementos reaproveitados pelas páginas. |
 | `frontend/src/routes/AppRoutes.jsx` | Seleção da página e passagem de propriedades de navegação. |
 | `frontend/src/data/` | Catálogo demonstrativo de vídeos/profissionais/categorias e planos. |
-| `frontend/src/styles/global.css` | Estilos globais e estilos das telas. |
+| `frontend/src/styles/global.css` | Estilos globais e das telas. As cores vêm de variáveis: `:root` define o tema claro e `html[data-tema="escuro"]`, o escuro padrão. As seções do fim do arquivo cuidam da Home (hero em tela cheia, pílulas de categoria, trilho de pôsteres, passos, chamada final), do rodapé, da busca inteligente, do chat e das preferências (`html[data-texto]`, `[data-densidade]`, `[data-movimento]`). |
+| `frontend/src/services/preferences.js` | Lê, valida e aplica as preferências locais do usuário. |
+| `frontend/src/services/assistant.js` | Busca inteligente e respostas locais do chat; chama a IA do catálogo quando ativa. |
+| `frontend/src/components/AssistantLauncher.jsx`, `AssistantPanel.jsx` | Botão flutuante e painel do chat (carregado sob demanda). |
 | `backend/services/` | Quatro microsserviços FastAPI separados por domínio. |
 | `backend/services/<servico>/migrations/` | Migrations do banco (schema) de cada serviço. |
 | `backend/services/<servico>/seeds/` | Dados fictícios de demonstração de cada serviço. |
@@ -81,6 +90,8 @@ cd frontend
 npm run build
 ```
 
+Para conferir as telas antes de publicar, use `npm run dev` e abra `http://127.0.0.1:5173`.
+
 O projeto também oferece `npm run preview` para servir localmente a compilação gerada. Execute esses comandos dentro de `frontend/`.
 
 Para subir o backend inteiro localmente (PostgreSQL e Kafka no Docker, migrations, os quatro serviços com logs em `logs/`) e ver a integração funcionando:
@@ -90,6 +101,10 @@ pip install -r backend/services/identidade/requirements.txt
 scripts/rodar_local.sh
 python scripts/demo_integracao.py
 ```
+
+### Publicar mudanças
+
+O Render está ligado à branch `main`: um `git push` já republica o que mudou, e as migrations novas são aplicadas sozinhas quando o serviço sobe. Veja [como atualizar sem resubir](./docs/backend/Como%20atualizar%20sem%20resubir.md).
 
 Detalhes em [backend/services/README.md](./backend/services/README.md) e no [modelo arquitetônico de integração](./docs/entregas/Modelo%20arquitet%C3%B4nico%20de%20integra%C3%A7%C3%A3o.md).
 
