@@ -146,6 +146,11 @@ services:
         sync: false
       - key: CONTA_API_URL
         sync: false
+      # Opcional: liga o chat com IA. Sem a chave, o site usa respostas locais.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ASSISTENTE_MODELO
+        value: claude-opus-5-5
 
   - type: web
     name: wellflix-frontend

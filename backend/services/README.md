@@ -69,6 +69,8 @@ Todas as rotas abaixo usam o PostgreSQL configurado em `DATABASE_URL`. As rotas 
 | Catálogo | `GET /api/videos/{video_id}/avaliacoes/resumo` | Público | Retorna a média de aprovação e totais de gostei/não gostei. |
 | Catálogo | `DELETE /api/videos/{video_id}/avaliacao` | Token de atleta | Remove a própria avaliação do vídeo. |
 | Catálogo | `PUT/DELETE /api/videos/{video_id}` | Token do profissional dono | Atualiza ou exclui vídeo não publicado. A edição reenvia o vídeo para moderação; publicados e arquivados não podem ser excluídos por esta rota. |
+| Catálogo | `GET /api/assistente/status` | Público | Informa se o chat com IA está ativo (`{"ia": true}` quando `ANTHROPIC_API_KEY` está configurada). |
+| Catálogo | `POST /api/assistente/chat` | Público, até 8 mensagens por minuto por IP | Responde dúvidas com a Claude usando o catálogo publicado como contexto. Corpo: `{"mensagens":[{"papel":"usuario","texto":"Quanto custa o Pro?"}]}`. Sem a chave, retorna `503 ASSISTANT_DISABLED` e o site usa as respostas locais. Não cria tabelas. |
 
 As rotas de criação respondem `201`; atualizações, consultas e exclusões respondem `200`. `POST /api/profissionais/me` retorna `409` se o perfil já existir; nesse caso, atualize com `PUT /api/profissionais/me`. IDs de categorias e vídeos são UUIDs retornados pelas próprias rotas GET. Para visualizar esses endpoints no Render, envie as alterações ao GitHub e espere o redeploy do serviço correspondente.
 
@@ -90,6 +92,10 @@ ON CONFLICT DO NOTHING;
 ```
 
 O trigger da identidade publica a mudança de papel no Kafka automaticamente. O perfil de moderador (`profissionais.moderadores`) pertence ao serviço de profissionais e moderação; se não for inserido manualmente, ele é criado na primeira decisão de moderação da pessoa. O token de demonstração deve ser obtido no Swagger de identidade com `papel: "profissional"` ou `papel: "moderador"`, conforme o perfil provisionado.
+
+### Assistente com IA (opcional)
+
+O chat de dúvidas do site funciona sem configuração, com respostas locais. Para respostas com IA, cadastre `ANTHROPIC_API_KEY` no serviço **wellflix-catalogo** (Render → Environment). O modelo vem de `ASSISTENTE_MODELO` (padrão `claude-opus-5-5`; troque por `claude-haiku-5-5` para reduzir o custo) e o limite por IP de `ASSISTENTE_LIMITE_MINUTO`. A rota lê apenas vídeos publicados e categorias, guarda esse resumo por 10 minutos e usa cache de prompt. Se a Claude recusar um pedido, o assistente indica o e-mail de suporte. Código: `catalogo/assistente.py`; testes: `tests/test_assistente.py`.
 
 ## Banco e Render
 
