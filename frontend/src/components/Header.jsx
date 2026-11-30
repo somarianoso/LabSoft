@@ -1,17 +1,31 @@
+import { useEffect, useState } from "react";
 import {
   ArrowUpRight,
   BriefcaseBusiness,
   CirclePlay,
   ChevronDown,
   Menu,
+  Moon,
+  Settings,
+  Sun,
   ShieldCheck,
   UserRound,
   X,
 } from "lucide-react";
-import { img } from "../data/content.js";
+import { professionalImage } from "../services/wellflix.js";
+import { preferencesChangedEvent, readPreferences, savePreferences } from "../services/preferences.js";
 
 export default function Header({ page, role, go, switchRole, menu, setMenu, user, logout }) {
   const availableRoles = user?.roles || [];
+  const [theme, setTheme] = useState(() => readPreferences().tema);
+  useEffect(() => {
+    const sync = (event) => setTheme(event.detail.tema);
+    window.addEventListener(preferencesChangedEvent, sync);
+    return () => window.removeEventListener(preferencesChangedEvent, sync);
+  }, []);
+  const toggleTheme = () => {
+    savePreferences({ ...readPreferences(), tema: theme === "escuro" ? "claro" : "escuro" });
+  };
   const roleName =
     role === "moderador"
       ? "Moderador"
@@ -37,6 +51,13 @@ export default function Header({ page, role, go, switchRole, menu, setMenu, user
             ["trilhas", "Minhas trilhas"],
           ];
   if (role === "atleta" && availableRoles.includes("atleta")) navItems.push(["perfil", "Meu perfil"]);
+  const initials = (user?.name || "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
+  const firstName = (user?.name || "").split(/\s+/)[0];
   return (
     <header className={`header header-${role}`}>
       <button className="mobile-menu" onClick={() => setMenu(!menu)}>
@@ -71,13 +92,39 @@ export default function Header({ page, role, go, switchRole, menu, setMenu, user
         ))}
       </nav>
       <div className="header-actions">
+        <button
+          className="icon-button"
+          aria-label={theme === "escuro" ? "Usar tema claro" : "Usar tema escuro"}
+          title={theme === "escuro" ? "Tema claro" : "Tema escuro"}
+          onClick={toggleTheme}
+        >
+          {theme === "escuro" ? <Sun size={17} /> : <Moon size={17} />}
+        </button>
+        <button
+          className={`icon-button${page === "configuracoes" ? " active" : ""}`}
+          aria-label="Configurações"
+          title="Configurações"
+          onClick={() => go("configuracoes")}
+        >
+          <Settings size={17} />
+        </button>
+        {user && (
+          <button
+            className="user-chip"
+            title={user.name}
+            onClick={() => go(role === "atleta" && availableRoles.includes("atleta") ? "perfil" : "configuracoes")}
+          >
+            <span className="avatar" aria-hidden="true">{initials || <UserRound size={14} />}</span>
+            <span className="user-chip-name">{firstName}</span>
+          </button>
+        )}
         {availableRoles.length > 1 && <div className="role-switcher">
           <button
             className={`role-trigger${role === "moderador" ? " moderator-trigger" : ""}`}
             aria-label="Selecionar tipo de usuário"
           >
             {role === "moderador" ? (
-              <img src={img.coach} alt="" />
+              <img src={professionalImage(user?.id || user?.name, user?.name)} alt="" />
             ) : (
               <UserRound size={14} />
             )}

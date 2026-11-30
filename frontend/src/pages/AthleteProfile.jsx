@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { CircleCheck, CirclePlay } from "lucide-react";
 import { getMyAthleteProfile, getMyPlaybackHistory, updateMyAthleteName } from "../services/wellflix.js";
 
 const dateFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" });
@@ -16,6 +17,7 @@ export default function AthleteProfile({ token, go, updateSessionName }) {
   const [activityError, setActivityError] = useState("");
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState(null);
+  const [tab, setTab] = useState("conta");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -54,11 +56,37 @@ export default function AthleteProfile({ token, go, updateSessionName }) {
   }
 
   const resume = activity?.continuar;
+  const tabs = [
+    ["conta", "Minha conta"],
+    ["historico", "Histórico"],
+  ];
 
   return (
     <main className="wrap page athlete-profile">
-      <h1>Meu perfil</h1>
-      <section aria-labelledby="profile-account">
+      <header className="page-heading">
+        <span className="eyebrow">ÁREA DO ATLETA</span>
+        <h1>Meu perfil</h1>
+        {profile && <p>Olá, {profile.nome_completo.split(/\s+/)[0]}. Acompanhe seu progresso e ajuste sua conta.</p>}
+      </header>
+      <nav className="subtabs" aria-label="Seções do perfil">
+        {tabs.map(([id, label]) => (
+          <button type="button" key={id} className={tab === id ? "active" : ""}
+            aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{label}</button>
+        ))}
+        <button type="button" onClick={() => go("trilhas")}>Minhas trilhas</button>
+        <button type="button" onClick={() => go("configuracoes")}>Configurações</button>
+      </nav>
+      {resume && <section className="resume-card" aria-labelledby="profile-resume">
+        <span className="resume-icon" aria-hidden="true"><CirclePlay size={26} /></span>
+        <div>
+          <h2 id="profile-resume">Continuar assistindo</h2>
+          <p>{resume.titulo}</p>
+        </div>
+        <button type="button" className="green" onClick={() => go("detalhe", { id: resume.id })}>
+          Retomar em {elapsed(resume.posicao_segundos)}
+        </button>
+      </section>}
+      {tab === "conta" && <section className="profile-card" aria-labelledby="profile-account">
         <h2 id="profile-account">Minha conta</h2>
         {profileError && <p role="alert">{profileError}</p>}
         {!profile && !profileError && <p role="status">Carregando perfil…</p>}
@@ -72,31 +100,25 @@ export default function AthleteProfile({ token, go, updateSessionName }) {
           </button>
           {notice && <p role={notice.error ? "alert" : "status"}>{notice.message}</p>}
         </form>}
-      </section>
-      {resume && <section aria-labelledby="profile-resume">
-        <h2 id="profile-resume">Continuar assistindo</h2>
-        <p>{resume.titulo}</p>
-        <button type="button" className="green" onClick={() => go("detalhe", { id: resume.id })}>
-          Retomar em {elapsed(resume.posicao_segundos)}
-        </button>
       </section>}
-      <section aria-labelledby="profile-history">
+      {tab === "historico" && <section className="profile-card" aria-labelledby="profile-history">
         <h2 id="profile-history">Histórico de vídeos</h2>
         {activityError && <p role="alert">{activityError}</p>}
         {!activity && !activityError && <p role="status">Carregando histórico…</p>}
         {activity?.historico.length === 0 && <p>Seus vídeos assistidos aparecem aqui.</p>}
         {activity?.historico.length > 0 && <ul className="athlete-history">
-          {activity.historico.map((video) => <li key={video.id}>
-            <button className="dark-button" type="button" onClick={() => go("detalhe", { id: video.id })}>{video.titulo}</button>
-            <span><time dateTime={video.iniciada_em}>{dateFormat.format(new Date(video.iniciada_em))}</time>
-              {" · "}{video.concluido ? "Concluído" : "Iniciado"}</span>
+          {activity.historico.map((video) => <li key={`${video.id}-${video.iniciada_em}`}>
+            <button type="button" onClick={() => go("detalhe", { id: video.id })}>
+              <span className={`history-badge${video.concluido ? " done" : ""}`} aria-hidden="true">
+                {video.concluido ? <CircleCheck size={16} /> : <CirclePlay size={16} />}
+              </span>
+              <strong>{video.titulo}</strong>
+              <small><time dateTime={video.iniciada_em}>{dateFormat.format(new Date(video.iniciada_em))}</time>
+                {" · "}{video.concluido ? "Concluído" : "Iniciado"}</small>
+            </button>
           </li>)}
         </ul>}
-      </section>
-      <section aria-labelledby="profile-trails">
-        <h2 id="profile-trails">Minhas trilhas</h2>
-        <button type="button" className="dark-button" onClick={() => go("trilhas")}>Abrir minhas trilhas</button>
-      </section>
+      </section>}
     </main>
   );
 }

@@ -1,8 +1,16 @@
 import { useEffect, useRef } from "react";
 import { savePlayback } from "../services/wellflix.js";
+import { readPreferences } from "../services/preferences.js";
 
 export default function PlaybackPlayer({ video, poster, token, resumeAt, onFirstSaved, onSaveError }) {
   const player = useRef(null);
+  useEffect(() => {
+    const el = player.current;
+    const applySpeed = () => { el.playbackRate = readPreferences().velocidadePadrao; };
+    el.addEventListener("loadedmetadata", applySpeed);
+    if (el.readyState >= 1) applySpeed();
+    return () => el.removeEventListener("loadedmetadata", applySpeed);
+  }, [video.id]);
   useEffect(() => {
     if (!token) return;
     const el = player.current;
@@ -28,6 +36,7 @@ export default function PlaybackPlayer({ video, poster, token, resumeAt, onFirst
       });
     }
     function restore() {
+      if (!readPreferences().retomarAutomaticamente) return;
       if (!session && resumeAt > 0 && resumeAt < el.duration) el.currentTime = resumeAt;
     }
     function playing() {

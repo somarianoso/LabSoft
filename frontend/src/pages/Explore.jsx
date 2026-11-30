@@ -1,24 +1,24 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, Search, ShieldCheck, Star } from "lucide-react";
+import { ChevronDown, Search, ShieldCheck, Sparkles, Star, X } from "lucide-react";
 import ExploreFilters from "../components/ExploreFilters.jsx";
 import VideoCard from "../components/VideoCard.jsx";
 import { getCategories, getProfessionals, getVideos } from "../services/wellflix.js";
+import { describeSearch, hasSmartFilters, matchesVideo, parseSearch } from "../services/assistant.js";
 
-const allRatingFilters = new Set([4.5, 4, 3]);
+// Nenhuma nota marcada = mostra todos, inclusive vídeos recém-publicados (ainda sem avaliação).
 
 export default function Explore({
   go,
   initialCategory = "Todos",
   initialType = "videos",
+  initialQuery = "",
 }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [searchType, setSearchType] = useState(initialType);
   const [selectedCategories, setSelectedCategories] = useState(() =>
     initialCategory === "Todos" ? new Set() : new Set([initialCategory]),
   );
-  const [selectedRatings, setSelectedRatings] = useState(
-    () => new Set(allRatingFilters),
-  );
+  const [selectedRatings, setSelectedRatings] = useState(() => new Set());
   const [videos, setVideos] = useState([]);
   const [professionals, setProfessionals] = useState([]);
   const [videoCategories, setVideoCategories] = useState([]);
@@ -42,14 +42,19 @@ export default function Explore({
   const categories = isVideoSearch
     ? videoCategories
     : [...new Set(professionals.flatMap((professional) => professional.categories))];
+  // Busca inteligente: "treino curto pra joelho" vira categoria + duração.
+  const parsedQuery = useMemo(() => parseSearch(query, videoCategories), [query, videoCategories]);
+  const smartSearch = isVideoSearch && hasSmartFilters(parsedQuery);
   const results = useMemo(() => isVideoSearch
     ? videos.filter(
         (video) =>
           (selectedCategories.size === 0 || selectedCategories.has(video[1])) &&
           (selectedRatings.size === 0 || [...selectedRatings].some((rating) => (video.rating ?? 0) >= rating)) &&
-          `${video[0]} ${video[1]}`
-            .toLowerCase()
-            .includes(query.trim().toLowerCase()),
+          (smartSearch
+            ? matchesVideo(video, parsedQuery)
+            : `${video[0]} ${video[1]}`
+                .toLowerCase()
+                .includes(query.trim().toLowerCase())),
       )
     : professionals.filter(
         (professional) =>
@@ -61,7 +66,7 @@ export default function Explore({
           `${professional.name} ${professional.specialty} ${professional.categories.join(" ")}`
             .toLowerCase()
             .includes(query.trim().toLowerCase()),
-      ), [isVideoSearch, videos, professionals, selectedCategories, selectedRatings, query]);
+      ), [isVideoSearch, videos, professionals, selectedCategories, selectedRatings, query, smartSearch, parsedQuery]);
   const resultNoun = isVideoSearch
     ? results.length === 1
       ? "vídeo"
@@ -96,7 +101,7 @@ export default function Explore({
   };
   const clearFilters = () => {
     setSelectedCategories(new Set());
-    setSelectedRatings(new Set(allRatingFilters));
+    setSelectedRatings(new Set());
     setQuery("");
   };
 
@@ -112,7 +117,7 @@ export default function Explore({
           aria-label={`Pesquisar ${isVideoSearch ? "vídeos" : "profissionais"}`}
           placeholder={
             isVideoSearch
-              ? "Pesquisar por vídeo ou categoria"
+              ? "Pesquise do seu jeito: “treino curto pra joelho”, “yoga 20 min”…"
               : "Pesquisar por profissional ou categoria"
           }
           value={query}
@@ -122,6 +127,23 @@ export default function Explore({
           {resultText} encontrado{results.length === 1 ? "" : "s"}
         </span>
       </div>
+      {isVideoSearch && (
+        <div className="smart-search" aria-live="polite">
+          {smartSearch ? <>
+            <span className="smart-label"><Sparkles size={14} /> Entendi:</span>
+            {describeSearch(parsedQuery).map((part) => <span className="smart-chip" key={part}>{part}</span>)}
+            {parsedQuery.terms.length > 0 && <span className="smart-chip muted">“{parsedQuery.terms.join(" ")}”</span>}
+            <button type="button" className="smart-clear" onClick={() => setQuery("")}>
+              <X size={13} /> Limpar busca
+            </button>
+          </> : <>
+            <span className="smart-label"><Sparkles size={14} /> Busca inteligente</span>
+            {["Treino curto pra joelho", "Yoga até 20 min", "Musculação bem avaliada", "Algo para dormir melhor"].map((example) => (
+              <button type="button" className="smart-chip" key={example} onClick={() => setQuery(example)}>{example}</button>
+            ))}
+          </>}
+        </div>
+      )}
       <div className="explore-layout">
         <ExploreFilters
           categories={categories}

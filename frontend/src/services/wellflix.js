@@ -1,4 +1,3 @@
-import { cats, img } from "../data/content.js";
 import { apiRequest, serviceUrl } from "./api.js";
 
 export const demoSessionKey = "wellflix-session";
@@ -47,7 +46,7 @@ export function mapVideo(video) {
   const categories = (video.categorias || []).map((category) => category.nome);
   const category = categories[0] || "Conteúdo";
   const minutes = Math.max(1, Math.round((video.duracao_segundos || 0) / 60));
-  const image = categoryImage(category);
+  const image = categoryImage(category, video.id || video.titulo);
   const tuple = [video.titulo, category, `${minutes} min`, image];
   const uploaded = isUploadedVideo(video);
   const mediaUrl = uploaded ? serviceUrl("catalog", video.url_conteudo) : video.url_conteudo;
@@ -85,7 +84,7 @@ export function mapProfessional(professional) {
     specialty: professional.especialidade || "Profissional WellFlix",
     description: professional.biografia || "",
     categories: (professional.categorias || []).map((category) => category.nome),
-    image: categoryImage(professional.categorias?.[0]?.nome),
+    image: professionalImage(professional.id || professional.nome_completo, professional.nome_completo),
     rating: Number(professional.avaliacao_media || 0) * 5,
     followers: professional.seguidores || 0,
     videoCount: professional.quantidade_videos ?? (Array.isArray(professional.videos) ? publishedVideos.length : professional.videos || 0),
@@ -192,7 +191,7 @@ export async function getMyPlaybackHistory(token, signal) {
 }
 
 export async function getProfessionals({ query, category } = {}) {
-  const professionals = (await apiRequest("creator", "/api/profissionais")).map(mapProfessional);
+  const professionals = assignPortraits((await apiRequest("creator", "/api/profissionais")).map(mapProfessional));
   return professionals.filter((professional) =>
     (!category || category === "Todos" || professional.categories.includes(category)) &&
     (!query?.trim() || `${professional.name} ${professional.specialty} ${professional.categories.join(" ")}`
@@ -214,7 +213,11 @@ export function getMyProfessionalRecord(token) {
 }
 
 export async function getProfessional(id) {
-  return mapProfessional(await apiRequest("creator", `/api/profissionais/${id}`));
+  const [professional] = await Promise.all([
+    apiRequest("creator", `/api/profissionais/${id}`).then(mapProfessional),
+    ensurePortraits(),
+  ]);
+  return assignPortraits([professional])[0];
 }
 
 export async function followProfessional(id, token) {
@@ -295,7 +298,7 @@ export async function getModerationVideos(status, token) {
     categories: video.categorias || [],
     date: new Date(video.data_criacao).toLocaleString("pt-BR"),
     duration: `${Math.floor(video.duracao_segundos / 60)}:${String(video.duracao_segundos % 60).padStart(2, "0")}`,
-    image: categoryImage(video.categorias?.[0]),
+    image: categoryImage(video.categorias?.[0], video.id),
     status: video.situacao,
     previewUrl: isUploadedVideo(video) ? null : video.url_conteudo,
   }));
@@ -320,13 +323,79 @@ export function archiveModeratedVideo(videoId, token) {
   });
 }
 
-export function categoryImage(category) {
-  const icon = cats.find(([name]) => name.toLocaleLowerCase("pt-BR") === category?.toLocaleLowerCase("pt-BR"));
-  if (!icon) return img.athlete;
-  if (category === "Yoga" || category === "Recuperação") return img.yoga;
-  if (category === "Nutrição") return img.food;
-  if (category === "Lesões") return img.coach;
-  return img.athlete;
+// Fotos tratadas com as cores da marca por scripts/gerar_fotos.py (frontend/public/assets/).
+const coverSlugs = {
+  "musculação": "musculacao",
+  yoga: "yoga",
+  "nutrição": "nutricao",
+  "recuperação": "recuperacao",
+  basquete: "basquete",
+  "lesões": "lesoes",
+};
+const coversPerCategory = 3;
+const professionalPortraits = 12;
+
+function stableHash(text) {
+  let hash = 0;
+  for (const char of String(text ?? "")) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return hash;
+}
+
+/** Capa da categoria; o `seed` (id do vídeo) escolhe uma das variações. */
+export function categoryImage(category, seed = category) {
+  const slug = coverSlugs[String(category || "").toLocaleLowerCase("pt-BR")] || "geral";
+  return `/assets/capas/${slug}-${(stableHash(seed) % coversPerCategory) + 1}.webp`;
+}
+
+// Retratos de demonstração: 12 pessoas diferentes (scripts/gerar_fotos.py), em dois
+// grupos para combinar com o primeiro nome (aproximação: nome terminado em "a").
+// O ideal no futuro é o próprio profissional escolher a foto.
+const portraitGroups = { a: [1, 2, 3, 4, 5, 6], o: [7, 8, 9, 10, 11, 12] };
+const allPortraits = [...portraitGroups.a, ...portraitGroups.o];
+const portraitRegistry = new Map(); // id do profissional -> retrato (sem repetição)
+let portraitsReady = null;
+
+function portraitUrl(index) {
+  return `/assets/profissionais/profissional-${index}.webp`;
+}
+
+function portraitGroup(name) {
+  const first = String(name || "").trim().split(/\s+/)[0]?.toLocaleLowerCase("pt-BR") || "";
+  return first ? portraitGroups[first.endsWith("a") ? "a" : "o"] : allPortraits;
+}
+
+/** Dá a cada profissional da lista completa uma pessoa diferente, sempre a mesma. */
+function assignPortraits(professionals) {
+  const used = new Set(portraitRegistry.values());
+  const sorted = [...professionals].filter((item) => item.id).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  for (const professional of sorted) {
+    if (portraitRegistry.has(professional.id)) continue;
+    const group = portraitGroup(professional.name);
+    const start = stableHash(professional.id) % group.length;
+    const order = [...group.slice(start), ...group.slice(0, start), ...allPortraits];
+    const index = order.find((candidate) => !used.has(candidate)) ?? order[0];
+    portraitRegistry.set(professional.id, index);
+    used.add(index);
+  }
+  for (const professional of professionals) {
+    if (portraitRegistry.has(professional.id)) professional.image = portraitUrl(portraitRegistry.get(professional.id));
+  }
+  return professionals;
+}
+
+/** Garante que os retratos foram distribuídos (uma chamada à lista de profissionais). */
+export function ensurePortraits() {
+  portraitsReady ||= apiRequest("creator", "/api/profissionais")
+    .then((rows) => assignPortraits(rows.map(mapProfessional)))
+    .catch(() => { portraitsReady = null; return []; });
+  return portraitsReady;
+}
+
+/** Retrato do profissional; antes da lista carregar, usa um retrato do grupo pelo id. */
+export function professionalImage(seed, name = "") {
+  if (portraitRegistry.has(seed)) return portraitUrl(portraitRegistry.get(seed));
+  const group = portraitGroup(name);
+  return portraitUrl(group[stableHash(seed) % group.length]);
 }
 
 export async function addVideoComment(video, text, token) {

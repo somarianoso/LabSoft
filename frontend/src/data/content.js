@@ -1,10 +1,11 @@
 import { Apple, Dumbbell, HeartPulse, ShieldCheck, Trophy } from "lucide-react";
 
 export const img = {
-  athlete: "/assets/workout.png",
-  yoga: "/assets/yoga.jpg",
-  food: "/assets/nutrition.png",
-  coach: "/assets/coach.jpg",
+  // Fotos tratadas por scripts/gerar_fotos.py.
+  athlete: "/assets/capas/musculacao-1.webp",
+  yoga: "/assets/capas/yoga-3.webp",
+  food: "/assets/capas/nutricao-1.webp",
+  coach: "/assets/profissionais/profissional-1.webp",
 };
 export const cats = [
   ["Musculação", Dumbbell],

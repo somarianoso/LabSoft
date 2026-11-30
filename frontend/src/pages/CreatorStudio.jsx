@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, ShieldCheck } from "lucide-react";
-import { img } from "../data/content.js";
-import { getCategoryRecords, getMyProfessionalRecord, getMySubmissions, submitVideo } from "../services/wellflix.js";
+import { getCategoryRecords, getMyProfessionalRecord, getMySubmissions, professionalImage, submitVideo } from "../services/wellflix.js";
 
 const statusLabels = {
   rascunho: "Rascunho",
@@ -86,7 +85,7 @@ export default function CreatorStudio({ user }) {
           <p>Envie seus vídeos e acompanhe a revisão da moderação.</p>
         </div>
         <div className="creator-profile">
-          <img src={img.coach} alt={user?.name || "Profissional"} />
+          <img src={professionalImage(user?.id || user?.name, user?.name)} alt="" />
           <span><strong>{user?.name || "Profissional"}</strong><small>Conta autenticada</small></span>
           <ShieldCheck size={15} />
         </div>

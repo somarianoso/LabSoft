@@ -10,6 +10,7 @@ import Detail from "../pages/Detail.jsx";
 import Moderator from "../pages/Moderator.jsx";
 import Signup from "../pages/Signup.jsx";
 import Checkout from "../pages/Checkout.jsx";
+import Settings from "../pages/Settings.jsx";
 
 const routes = {
   home: Home,
@@ -41,6 +42,7 @@ export default function AppRoutes({
   selectedVideo,
   exploreCategory,
   exploreType,
+  exploreQuery,
   selectedPlan,
   customTrails,
   trailsLoading,
@@ -60,6 +62,9 @@ export default function AppRoutes({
   }
   if (page === "checkout") {
     return <Checkout plan={selectedPlan} go={go} user={user} />;
+  }
+  if (page === "configuracoes") {
+    return <Settings user={user} go={go} />;
   }
   if (page === "consumo") {
     if (!user?.roles?.includes("moderador")) {
@@ -99,7 +104,11 @@ export default function AppRoutes({
   const Page = routes[page] || Home;
   return (
     <Page
-      key={page === "home" ? `${user?.id}-${role}` : page}
+      key={page === "home"
+        ? `${user?.id}-${role}`
+        : page === "explorar"
+          ? `explorar-${exploreType}-${exploreCategory}-${exploreQuery}`
+          : page}
       {...(page === "home" && role === "atleta" ? { user } : {})}
       {...(routesWithNavigation.has(page) ? { go } : {})}
       {...(page === "trilhas" ? { user, customTrails, trailsLoading, trailsError, deleteCustomTrail, removeVideoFromCustomTrail } : {})}
@@ -108,7 +117,7 @@ export default function AppRoutes({
         : {})}
       {...(page === "estudio" || page === "moderador" ? { user } : {})}
       {...(page === "explorar"
-        ? { initialCategory: exploreCategory, initialType: exploreType }
+        ? { initialCategory: exploreCategory, initialType: exploreType, initialQuery: exploreQuery }
         : {})}
     />
   );

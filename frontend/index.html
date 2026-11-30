@@ -3,7 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0d1416" />
+    <meta name="theme-color" content="#050807" />
+    <meta name="description" content="WellFlix: treinos, nutrição e recuperação com profissionais verificados." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script>
+      // Aplica o tema salvo antes do React montar (evita piscar entre os temas).
+      try {
+        var p = JSON.parse(localStorage.getItem("wellflix-preferencias") || "null");
+        document.documentElement.dataset.tema = p && p.tema === "claro" ? "claro" : "escuro";
+      } catch (e) {
+        document.documentElement.dataset.tema = "escuro";
+      }
+    </script>
     <title>WellFlix</title>
   </head>
   <body>

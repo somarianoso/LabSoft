@@ -32,6 +32,11 @@ export default function Plans({ go }) {
             <h2>{plan.name}</h2>
             <small>{plan.description}</small>
             <strong>{plan.price}</strong>
+            {plan.preco_mensal_centavos > 0 && (
+              <small className="per-day">
+                ≈ {(plan.preco_mensal_centavos / 3000).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} por dia
+              </small>
+            )}
             <PlanBenefits benefits={plan.benefits} />
             <button
               className={i === 1 ? "green" : "dark-button"}

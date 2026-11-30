@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import Header from "./components/Header.jsx";
 import Footer from "./components/Footer.jsx";
+import AssistantLauncher from "./components/AssistantLauncher.jsx";
+import MobileNav from "./components/MobileNav.jsx";
 import AppRoutes from "./routes/AppRoutes.jsx";
 import { sessionExpiredEvent } from "./services/api.js";
 import { defaultPlan } from "./data/plans.js";
+import { readPreferences } from "./services/preferences.js";
 import {
   addTrailVideo,
   clearSession,
@@ -30,6 +33,7 @@ const pathsByPage = {
   cadastro: "/cadastro",
   login: "/entrar",
   checkout: "/checkout",
+  configuracoes: "/configuracoes",
 };
 const pagesByPath = Object.fromEntries(
   Object.entries(pathsByPage).map(([page, path]) => [path, page]),
@@ -69,6 +73,9 @@ export default function App() {
   const [exploreType, setExploreType] = useState(
     initialHistoryState.exploreType || "videos",
   );
+  const [exploreQuery, setExploreQuery] = useState(
+    initialHistoryState.exploreQuery || "",
+  );
   const [selectedPlan, setSelectedPlan] = useState(
     initialHistoryState.selectedPlan || defaultPlan,
   );
@@ -86,6 +93,7 @@ export default function App() {
       setSelectedVideo(state.selectedVideo || null);
       setExploreCategory(state.exploreCategory || "Todos");
       setExploreType(state.exploreType || "videos");
+      setExploreQuery(state.exploreQuery || "");
       setSelectedPlan(state.selectedPlan || defaultPlan);
       setMenu(false);
       window.scrollTo(0, 0);
@@ -102,6 +110,7 @@ export default function App() {
         selectedVideo,
         exploreCategory,
         exploreType,
+        exploreQuery,
         selectedPlan,
       },
       "",
@@ -151,6 +160,8 @@ export default function App() {
         next === "explorar" ? payload?.category || "Todos" : exploreCategory,
       exploreType:
         next === "explorar" ? payload?.type || "videos" : exploreType,
+      exploreQuery:
+        next === "explorar" ? payload?.query || "" : exploreQuery,
       selectedPlan:
         next === "checkout" && payload ? payload : selectedPlan,
     };
@@ -164,6 +175,7 @@ export default function App() {
     setSelectedVideo(navigationState.selectedVideo);
     setExploreCategory(navigationState.exploreCategory);
     setExploreType(navigationState.exploreType);
+    setExploreQuery(navigationState.exploreQuery);
     setSelectedPlan(navigationState.selectedPlan);
     setPage(next);
     setMenu(false);
@@ -206,7 +218,8 @@ export default function App() {
   const login = (session) => {
     saveSession(session);
     setAuthSession(session);
-    go(session.role === "moderador" ? "moderador" : "home", undefined, session.role);
+    const startPage = session.role === "atleta" ? readPreferences().paginaInicial : "home";
+    go(session.role === "moderador" ? "moderador" : startPage, undefined, session.role);
   };
   const switchRole = (nextRole) => {
     if (!user?.roles?.includes(nextRole)) return;
@@ -263,9 +276,12 @@ export default function App() {
         selectedVideo={selectedVideo}
         exploreCategory={exploreCategory}
         exploreType={exploreType}
+        exploreQuery={exploreQuery}
         selectedPlan={selectedPlan}
       />
-      {!['cadastro', 'login', 'checkout'].includes(page) && <Footer role={role} />}
+      {!['cadastro', 'login', 'checkout'].includes(page) && <Footer role={role} go={go} />}
+      {role !== "moderador" && <AssistantLauncher go={go} />}
+      {(role === "atleta" || !user) && !["login", "cadastro", "checkout"].includes(page) && <MobileNav page={page} go={go} user={user} />}
     </div>
   );
 }

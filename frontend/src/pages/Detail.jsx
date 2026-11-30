@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Check,
   ListPlus,
+  Lock,
   Plus,
   ThumbsDown,
   ThumbsUp,
@@ -11,7 +12,8 @@ import { img } from "../data/content.js";
 import VideoCard from "../components/VideoCard.jsx";
 import DownloadButton from "../components/DownloadButton.jsx";
 import PlaybackPlayer from "../components/PlaybackPlayer.jsx";
-import { addVideoComment, getMyVideoRating, getNextVideos, getPreferences, getVideo, getVideoRatingSummary } from "../services/wellflix.js";
+import { usePlanAccess } from "../services/planAccess.js";
+import { addVideoComment, getMyVideoRating, getNextVideos, getPreferences, getVideo, getVideoRatingSummary, ensurePortraits, professionalImage } from "../services/wellflix.js";
 
 const percentFormat = new Intl.NumberFormat("pt-BR", { style: "percent" });
 const countFormat = new Intl.NumberFormat("pt-BR");
@@ -26,6 +28,13 @@ export default function Detail({
   addVideoToCustomTrail,
   rateVideo,
 }) {
+  const [, setPortraitsReady] = useState(false);
+  const { access, includes } = usePlanAccess();
+  useEffect(() => {
+    let active = true;
+    ensurePortraits().then(() => active && setPortraitsReady(true));
+    return () => { active = false; };
+  }, []);
   const [selectedVideo, setSelectedVideo] = useState(video || null);
   const [relatedVideos, setRelatedVideos] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -166,10 +175,20 @@ export default function Detail({
         </div>
         <span className="video-meta">{selectedVideo[1].toUpperCase()} · CONTEÚDO CERTIFICADO</span>
         <h1 data-testid="video-title">{selectedVideo[0]}</h1>
+        {includes(selectedVideo[1]) === false && access?.upgrade && (
+          <aside className="upsell" aria-label="Conteúdo fora do seu plano">
+            <span className="upsell-icon" aria-hidden="true"><Lock size={18} /></span>
+            <div>
+              <strong>{selectedVideo[1]} não está no seu plano {access.planName}.</strong>
+              <p>No {access.upgrade.name}, por mais {access.upgrade.difference}/mês, você libera mais categorias e continua de onde parou.</p>
+            </div>
+            <button type="button" className="green small" onClick={() => go("planos")}>Ver o {access.upgrade.name}</button>
+          </aside>
+        )}
         {selectedVideo.mediaUrl && <DownloadButton key={selectedVideo.id} video={selectedVideo} />}
         <p>{selectedVideo.description || "Conteúdo publicado por um profissional WellFlix."}</p>
         <div className="coach-line">
-          <img src={img.coach} alt="Caio Mendes" />
+          <img src={professionalImage(selectedVideo.professionalId || selectedVideo.professional, selectedVideo.professional)} alt="" />
           <div>
             <strong>{selectedVideo.professional || "Profissional WellFlix"}</strong>
             <small>Profissional verificado</small>
