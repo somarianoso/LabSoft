@@ -23,3 +23,6 @@ selenium/pcs3643_Risco/
 
 # Logs da execução local (scripts/rodar_local.sh)
 logs/
+
+# Lockfile vazio na raiz (o projeto npm fica em frontend/)
+/package-lock.json
