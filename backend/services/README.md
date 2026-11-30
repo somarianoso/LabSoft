@@ -74,7 +74,7 @@ As rotas de criação respondem `201`; atualizações, consultas e exclusões re
 
 Rotas privadas esperam `Authorization: Bearer <access_token>`. Login emite token válido por 15 minutos com os papéis já registrados em `papeis_usuario`. Não existe endpoint público para se promover a profissional ou moderador; esses papéis devem ser concedidos por processo administrativo confiável.
 
-Para ambiente de demonstração, primeiro crie a conta pela rota pública de cadastro de atleta. Um administrador concede os papéis pelo console SQL do banco, substituindo os e-mails pelos da equipe. Depois de receber o papel profissional, a pessoa cria o próprio perfil com `POST /api/profissionais/me`; o papel de moderador continua sendo concedido somente por processo administrativo confiável:
+Para ambiente de demonstração, primeiro crie a conta pela rota pública de cadastro de atleta. O responsável pelo banco de Identidade concede os papéis pelo console SQL, substituindo os e-mails pelos da equipe. Depois de receber o papel profissional, a pessoa cria o próprio perfil com `POST /api/profissionais/me`. O papel de moderador também dá acesso ao painel de consumo dos clientes.
 
 ```sql
 INSERT INTO identidade.papeis_usuario (usuario_id, papel)
@@ -136,16 +136,7 @@ Cada serviço registra no próprio schema as requisições autenticadas de clien
 
 O serviço de Identidade reúne os registros por REST. No Render, configure nele `CONTA_API_URL`, `PROFISSIONAIS_API_URL` e `CATALOGO_API_URL`. A tarifa demonstrativa é de R$ 0,01 por segundo medido. O painel apresenta uma estimativa operacional, calculada pelo tempo de resposta e sem medição direta de CPU.
 
-Após aplicar as migrações, o responsável pelo banco de Identidade pode atribuir o papel de administrador a uma conta existente. Use o schema configurado para Identidade e o e-mail da conta autorizada.
-
-```sql
-INSERT INTO identidade.papeis_usuario (usuario_id, papel)
-SELECT id, 'administrador' FROM identidade.usuarios
-WHERE lower(email) = lower('responsavel@exemplo.com')
-ON CONFLICT DO NOTHING;
-```
-
-Depois, entre pelo site selecionando **Administrador**. O painel está em `/administrador`.
+Entre como **Moderador** e selecione **Consumo dos clientes** no cabeçalho. O painel está em `/moderador/consumo` e as rotas `/api/admin/clientes` e `/api/admin/clientes/{cliente_id}/consumo` exigem o papel `moderador`. A migração `007` transfere as contas com o antigo papel `administrador` para `moderador`. Veja [como conceder o papel](../../README.md#como-conceder-o-papel-de-moderador).
 
 ## Prontidão dos microsserviços
 

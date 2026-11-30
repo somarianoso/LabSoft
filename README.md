@@ -93,6 +93,31 @@ python scripts/demo_integracao.py
 
 Detalhes em [backend/services/README.md](./backend/services/README.md) e no [modelo arquitetônico de integração](./docs/entregas/Modelo%20arquitet%C3%B4nico%20de%20integra%C3%A7%C3%A3o.md).
 
+## Acesso de moderador
+
+### Como acessar a moderação e o consumo dos clientes
+
+1. No WellFlix, clique em **Entrar**.
+2. No campo **Entrar como**, selecione **Moderador** e faça login com o e-mail e a senha de uma conta que tenha esse papel.
+3. No cabeçalho, use **Painel Moderador** para revisar vídeos ou **Consumo dos clientes** para consultar o painel em `/moderador/consumo`.
+
+Se você já estiver logado e sua conta tiver mais de um papel, selecione **Moderador** no menu de papéis do cabeçalho. Se a permissão acabou de ser concedida, saia e entre novamente para atualizar a sessão.
+
+### Como conceder o papel de moderador
+
+1. Confirme que a pessoa já tem uma conta no WellFlix e obtenha o e-mail usado no cadastro.
+2. O responsável pelo banco de Identidade deve confirmar que as migrações foram aplicadas no ambiente desejado. A [migração `007_unifica_administracao_moderacao.sql`](./backend/services/identidade/migrations/007_unifica_administracao_moderacao.sql) converte as contas com o antigo papel **Administrador** em **Moderador**. Essas contas devem fazer login novamente.
+3. No console SQL do PostgreSQL desse ambiente, execute a instrução abaixo com o e-mail da conta autorizada. Se o serviço de Identidade usar outro schema, substitua `identidade` nas duas referências.
+
+   ```sql
+   INSERT INTO identidade.papeis_usuario (usuario_id, papel)
+   SELECT id, 'moderador' FROM identidade.usuarios
+   WHERE lower(email) = lower('responsavel@exemplo.com')
+   ON CONFLICT DO NOTHING;
+   ```
+
+O comando preserva os papéis atuais da conta. Se o PostgreSQL indicar que nenhuma linha foi inserida, confira se o e-mail corresponde a uma conta cadastrada e se ela já possui o papel. Depois da concessão, a pessoa pode entrar como **Moderador** e acessar os dois painéis.
+
 ## Divisão das responsabilidades entre os quatro integrantes
 
 | Integrante | Contribuição no frontend |
