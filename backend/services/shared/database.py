@@ -8,6 +8,7 @@ dados de outro serviço só podem ser obtidos pela API dele.
 
 import os
 import re
+import threading
 from contextlib import contextmanager
 
 import psycopg
@@ -42,13 +43,59 @@ def connect(schema: str, **kwargs) -> psycopg.Connection:
     return psycopg.connect(database_url, row_factory=dict_row, options=options, **kwargs)
 
 
+_pools: dict[str, "ConnectionPool"] = {}
+_pools_lock = threading.Lock()
+
+
+def _pool(schema: str):
+    """Pool de conexões por schema.
+
+    No Render, abrir uma conexão com o PostgreSQL custa ~2 s; reaproveitar
+    conexões abertas tira esse custo de cada requisição. Ajuste com
+    DB_POOL_MAX (padrão 4 conexões por serviço) e DB_POOL_MIN (padrão 1).
+    """
+    pool = _pools.get(schema)
+    if pool is not None:
+        return pool
+    from psycopg_pool import ConnectionPool
+
+    with _pools_lock:
+        if schema not in _pools:
+            database_url = os.getenv("DATABASE_URL")
+            if not database_url:
+                raise RuntimeError("DATABASE_URL não configurada.")
+            _pools[schema] = ConnectionPool(
+                database_url,
+                kwargs={"row_factory": dict_row, "options": f"-c search_path={schema}"},
+                min_size=int(os.getenv("DB_POOL_MIN", "1")),
+                max_size=int(os.getenv("DB_POOL_MAX", "4")),
+                max_idle=300,
+                max_lifetime=1800,
+                check=ConnectionPool.check_connection,  # descarta conexões que o servidor fechou
+                name=f"wellflix-{schema}",
+                open=True,
+            )
+        return _pools[schema]
+
+
+@contextmanager
+def pooled(schema: str):
+    """Conexão do pool, numa transação (commit no fim, rollback em erro)."""
+    with _pool(schema).connection() as conn:
+        rid = request_id.get()
+        if _CORRELACAO.fullmatch(rid):
+            # vale só para esta transação (o outbox lê com current_setting)
+            conn.execute("SELECT set_config('wellflix.correlacao', %s, true)", (rid,))
+        yield conn
+
+
 def connection_factory(default_schema: str):
     """Cria o gerenciador ``connection()`` de um serviço, preso ao schema dele."""
     schema = resolve_schema(default_schema)
 
     @contextmanager
     def connection():
-        with connect(schema) as conn:
+        with pooled(schema) as conn:
             yield conn
 
     return connection

@@ -18,6 +18,7 @@ O que ele oferece:
   consumidos, chamadas REST e o último *heartbeat* recebido de cada serviço.
 """
 
+import asyncio
 import contextvars
 import logging
 import os
@@ -136,7 +137,6 @@ ESTADO = Estado()
 
 def instalar(app: FastAPI, servico: str) -> None:
     """Liga logs, correlação de requisições e ``/status`` num serviço."""
-    from starlette.concurrency import run_in_threadpool
 
     from backend.services.shared.consumo import registrar
 
@@ -165,7 +165,9 @@ def instalar(app: FastAPI, servico: str) -> None:
                 cliente_id = getattr(request.state, "cliente_id", None)
                 rota = getattr(request.scope.get("route"), "path", "")
                 if cliente_id and 200 <= status < 300 and rota.startswith("/api/") and not rota.startswith(("/api/admin/", "/api/moderacao/")):
-                    await run_in_threadpool(registrar, servico, cliente_id, request.method, rota, round(ms))
+                    # Em segundo plano: o registro de consumo não atrasa a resposta.
+                    asyncio.get_running_loop().run_in_executor(
+                        None, registrar, servico, cliente_id, request.method, rota, round(ms))
             finally:
                 request_id.reset(token)
 

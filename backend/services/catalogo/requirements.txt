@@ -8,3 +8,4 @@ confluent-kafka==2.6.1
 python-multipart==0.0.22
 av==16.0.1
 anthropic==2.14.0
+psycopg-pool==3.2.6

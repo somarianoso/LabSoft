@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import Depends, FastAPI, HTTPException
 
 from backend.services.shared.auth import require_service
-from backend.services.shared.database import connect, resolve_schema
+from backend.services.shared.database import connect, pooled, resolve_schema
 
 log = logging.getLogger("wellflix.consumo")
 LIMITE_HISTORICO = 100
@@ -13,7 +13,7 @@ LIMITE_HISTORICO = 100
 
 def registrar(servico, cliente_id, metodo, operacao, duracao_ms):
     try:
-        with connect(resolve_schema(servico), connect_timeout=2) as conn:
+        with pooled(resolve_schema(servico)) as conn:
             conn.execute("SET LOCAL statement_timeout = '2s'")
             conn.execute(
                 "INSERT INTO consumo_cliente (usuario_id, metodo, operacao, duracao_ms) VALUES (%s, %s, %s, %s)",

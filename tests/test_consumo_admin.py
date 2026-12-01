@@ -1,4 +1,5 @@
 import os
+import time
 import unittest
 from contextlib import nullcontext
 from pathlib import Path
@@ -65,7 +66,7 @@ class ConsumoTest(unittest.TestCase):
             conn.execute(migration.read_text(encoding="utf-8"))
         self.conn = conn
         self.enterContext(patch.object(administracao, "connection", lambda: nullcontext(conn)))
-        self.enterContext(patch.object(consumo, "connect", lambda *args, **kwargs: nullcontext(conn)))
+        self.enterContext(patch.object(consumo, "pooled", lambda *args, **kwargs: nullcontext(conn)))
         app = FastAPI()
         app.include_router(administracao.router)
         observabilidade.instalar(app, "identidade")
@@ -86,12 +87,21 @@ class ConsumoTest(unittest.TestCase):
         self.conn.execute("INSERT INTO papeis_usuario (usuario_id, papel) VALUES (%s, %s)", (uid, role))
         return uid
 
+    def registros(self):
+        # O consumo é gravado em segundo plano, depois da resposta.
+        for _ in range(40):
+            rows = self.conn.execute("SELECT usuario_id, operacao FROM consumo_cliente").fetchall()
+            if rows:
+                return rows
+            time.sleep(0.05)
+        return []
+
     def headers(self, uid, role):
         return {"Authorization": f"Bearer {issue_token(str(uid), [role], role)}"}
 
     def test_registra_atividade_e_calcula_total_parcial(self):
         self.assertEqual(self.client.get("/api/teste/dado-privado", headers=self.headers(self.athlete, "atleta")).status_code, 200)
-        rows = self.conn.execute("SELECT usuario_id, operacao FROM consumo_cliente").fetchall()
+        rows = self.registros()
         self.assertEqual(rows, [{"usuario_id": self.athlete, "operacao": "/api/teste/{item_id}"}])
         self.conn.execute("UPDATE consumo_cliente SET duracao_ms = 120000")
         self.conn.execute("""
