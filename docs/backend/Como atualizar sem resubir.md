@@ -46,4 +46,5 @@ Depois acompanhe o deploy em **Events** no painel do Render. Se algo der errado,
 - Prefira mudanças aditivas (`CREATE TABLE`, `ADD COLUMN ... DEFAULT`), que não quebram a versão anterior do código.
 - O assistente lê apenas vídeos e categorias que já existem; ele não cria tabelas.
 - Preferências de interface (tema, densidade, velocidade do player) **não** vão para o banco: ficam no `localStorage` (veja `frontend/src/services/preferences.js`). Assim a dinâmica entre os microsserviços não muda.
+- **Não rode o seed de demonstração no Render.** Os vídeos de `catalogo/seeds/demo.sql` apontam para o bucket de exemplos do Google, que hoje responde 403; eles voltariam ao site quebrados. As aulas reais estão no banco do Render (ver docs/produto/Créditos dos vídeos.md). Vídeos com link quebrado devem ser **arquivados** pela moderação, não apagados.
 - `seeds/demo.sql` só roda manualmente, com `--seed-demo --confirm-demo-database`. O deploy nunca roda seed.
