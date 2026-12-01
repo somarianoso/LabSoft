@@ -175,8 +175,15 @@ def health():
 
 @app.get("/api/categorias")
 def list_categories():
+    # total_videos (publicados) permite ao site esconder categorias vazias, como as
+    # criadas por testes de integração, sem apagar nada do banco.
     with connection() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id, nome FROM categorias ORDER BY nome")
+        cur.execute("""
+            SELECT c.id, c.nome,
+                   (SELECT count(*) FROM categorias_video cv JOIN videos v ON v.id = cv.video_id
+                    WHERE cv.categoria_id = c.id AND v.situacao = 'publicado')::int AS total_videos
+            FROM categorias c ORDER BY c.nome
+        """)
         rows = cur.fetchall()
     return success(rows)
 

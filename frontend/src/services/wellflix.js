@@ -116,8 +116,11 @@ export function mapPlan(plan) {
   };
 }
 
+/** Categorias para o público: só as que têm vídeo publicado (esconde as vazias). */
 export async function getCategories() {
-  return (await getCategoryRecords()).map((category) => category.nome);
+  return (await getCategoryRecords())
+    .filter((category) => category.total_videos === undefined || category.total_videos > 0)
+    .map((category) => category.nome);
 }
 
 export function getCategoryRecords() {

@@ -39,9 +39,11 @@ export default function Explore({
     return () => { active = false; };
   }, []);
   const isVideoSearch = searchType === "videos";
+  const visibleCategories = new Set(videoCategories);
   const categories = isVideoSearch
     ? videoCategories
-    : [...new Set(professionals.flatMap((professional) => professional.categories))];
+    : [...new Set(professionals.flatMap((professional) => professional.categories))]
+        .filter((category) => visibleCategories.has(category));
   // Busca inteligente: "treino curto pra joelho" vira categoria + duração.
   const parsedQuery = useMemo(() => parseSearch(query, videoCategories), [query, videoCategories]);
   const smartSearch = isVideoSearch && hasSmartFilters(parsedQuery);
@@ -194,7 +196,7 @@ export default function Explore({
                     <p>{professional.specialty}</p>
                     <strong>Publica conteúdo sobre</strong>
                     <div className="professional-categories">
-                      {professional.categories.map((category) => (
+                      {professional.categories.filter((category) => visibleCategories.has(category)).map((category) => (
                         <span key={category}>{category}</span>
                       ))}
                     </div>
