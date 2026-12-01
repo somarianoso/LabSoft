@@ -11,6 +11,7 @@ export const defaultPreferences = Object.freeze({
   densidade: "confortavel", // confortavel | compacta
   reduzirAnimacoes: false,
   velocidadePadrao: 1, // 0.75 | 1 | 1.25 | 1.5 | 2
+  economiaDados: "auto", // auto (pela conexão) | sempre | nunca
   retomarAutomaticamente: true,
   mostrarMotivoRecomendacao: true,
   paginaInicial: "home", // home | explorar | trilhas
@@ -22,7 +23,20 @@ const allowed = {
   densidade: ["confortavel", "compacta"],
   velocidadePadrao: [0.75, 1, 1.25, 1.5, 2],
   paginaInicial: ["home", "explorar", "trilhas"],
+  economiaDados: ["auto", "sempre", "nunca"],
 };
+
+/** Conexão lenta ou modo de economia do aparelho (Network Information API, quando existe). */
+export function slowConnection() {
+  const connection = typeof navigator !== "undefined" ? navigator.connection : null;
+  if (!connection) return false;
+  return Boolean(connection.saveData) || ["slow-2g", "2g", "3g"].includes(connection.effectiveType)
+    || (typeof connection.downlink === "number" && connection.downlink > 0 && connection.downlink < 1.5);
+}
+
+export function dataSaverActive(prefs = readPreferences()) {
+  return prefs.economiaDados === "sempre" || (prefs.economiaDados === "auto" && slowConnection());
+}
 
 function sanitize(raw) {
   const prefs = { ...defaultPreferences };

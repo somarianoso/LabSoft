@@ -134,8 +134,9 @@ export async function getVideos({ query, category, minRating } = {}) {
   return (await apiRequest("catalog", `/api/videos${queryString}`)).map(mapVideo);
 }
 
-export async function getVideo(id) {
-  return mapVideo(await apiRequest("catalog", `/api/videos/${id}`));
+/** Com `token`, abrir o vídeo entra no consumo (tarifação) do cliente. */
+export async function getVideo(id, token) {
+  return mapVideo(await apiRequest("catalog", `/api/videos/${id}`, token ? { token } : {}));
 }
 
 export function getMyVideoRating(id, token) {
@@ -183,6 +184,18 @@ export function updateMyAthleteName(name, token) {
   return apiRequest("auth", "/api/atletas/me/perfil", {
     method: "PUT", token, body: { nome_completo: name },
   });
+}
+
+export function getMyInvoice(token, month, signal) {
+  return apiRequest("auth", `/api/consumo/me/fatura${month ? `?mes=${month}` : ""}`, { token, signal });
+}
+
+export function sendMyInvoiceByEmail(token, month) {
+  return apiRequest("auth", `/api/consumo/me/fatura/email${month ? `?mes=${month}` : ""}`, { method: "POST", token });
+}
+
+export function getMyRatingHistory(token, signal) {
+  return apiRequest("catalog", "/api/atletas/me/avaliacoes", { token, signal });
 }
 
 export async function getMyPlaybackHistory(token, signal) {

@@ -4,6 +4,7 @@ import {
   ListPlus,
   Lock,
   Plus,
+  Share2,
   ThumbsDown,
   ThumbsUp,
   X,
@@ -61,7 +62,7 @@ export default function Detail({
     setLoading(true);
     setLoadError("");
     const load = async () => {
-      const detail = video?.id ? await getVideo(video.id) : video;
+      const detail = video?.id ? await getVideo(video.id, user?.roles?.includes("atleta") ? user.accessToken : undefined) : video;
       if (!detail) throw new Error("Escolha um vídeo publicado no catálogo.");
       if (active) {
         setSelectedVideo(detail);
@@ -293,6 +294,15 @@ export default function Detail({
                   </small>}
                 </div>
                 {text}
+                <a
+                  className="comment-share"
+                  href={`https://wa.me/?text=${encodeURIComponent(`“${text}” — ${name}, sobre o vídeo “${selectedVideo[0]}” na WellFlix: ${window.location.origin}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Compartilhar no WhatsApp o comentário de ${name}`}
+                >
+                  <Share2 size={13} aria-hidden="true" /> Compartilhar no WhatsApp
+                </a>
               </div>
             </div>
           );

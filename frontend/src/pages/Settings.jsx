@@ -142,6 +142,15 @@ export default function Settings({ user, go }) {
               options={speeds.map((speed) => [speed, `${String(speed).replace(".", ",")}×`])}
               onChange={(value) => update("velocidadePadrao", value)} />
           </div>
+          <div className="setting-row">
+            <span>
+              <span className="setting-label">Economia de dados</span>
+              <small>Automático liga sozinho em conexão lenta: o vídeo só carrega quando você aperta play.</small>
+            </span>
+            <Segmented name="Economia de dados" value={prefs.economiaDados}
+              options={[["auto", "Automático"], ["sempre", "Sempre"], ["nunca", "Nunca"]]}
+              onChange={(value) => update("economiaDados", value)} />
+          </div>
           <Toggle id="pref-resume" label="Retomar de onde parei"
             hint="Continua o vídeo no ponto salvo no seu histórico."
             checked={prefs.retomarAutomaticamente}

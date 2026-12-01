@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -6,10 +7,11 @@ from pydantic import BaseModel, Field, field_validator
 from psycopg.errors import ForeignKeyViolation, UniqueViolation
 
 from backend.services.catalogo.assistente import router as assistente_router
+from backend.services.catalogo.gestao import router as gestao_router
 from backend.services.catalogo.midia import media_response, store_file, validate_mp4
 from backend.services.catalogo.preferencias import router as preferencias_router
 from backend.services.shared import clients, eventos
-from backend.services.shared.auth import require_role, require_service
+from backend.services.shared.auth import optional_user, require_role, require_service
 from backend.services.shared.config import configure_app, success
 from backend.services.shared.database import connection_factory
 from backend.services.shared.errors import install_error_handlers
@@ -17,6 +19,7 @@ from backend.services.shared.errors import install_error_handlers
 app = FastAPI(title="WellFlix — Catálogo e conteúdo", version="1.0.0")
 app.include_router(preferencias_router)
 app.include_router(assistente_router)
+app.include_router(gestao_router)
 configure_app(app, "catalogo")
 install_error_handlers(app)
 SERVICE = "catalogo"
@@ -111,6 +114,25 @@ def with_user_names(rows: list[dict], id_key: str, name_key: str) -> list[dict]:
     for row in rows:
         row[name_key] = names.get(str(row[id_key]))
     return rows
+
+
+def remember_user_name(cur, user: dict) -> None:
+    """Grava o nome do autor (vindo do token) na réplica de usuários.
+
+    A réplica é alimentada pelo tópico wellflix.identidade.usuarios; se o Kafka
+    estiver fora, quem acabou de se cadastrar apareceria como "Atleta". Só
+    sobrescreve um registro mais antigo que o token, então uma troca de nome que
+    já chegou por evento não é desfeita por um token antigo.
+    """
+    if not user.get("name") or not user.get("issued_at"):
+        return
+    cur.execute(
+        "INSERT INTO usuarios_replica (id, nome_completo, papeis, atualizado_em)"
+        " VALUES (%s, %s, %s, to_timestamp(%s))"
+        " ON CONFLICT (id) DO UPDATE SET nome_completo = EXCLUDED.nome_completo, atualizado_em = EXCLUDED.atualizado_em"
+        " WHERE usuarios_replica.atualizado_em < EXCLUDED.atualizado_em",
+        (user["id"], user["name"][:120], user.get("roles") or [], user["issued_at"]),
+    )
 
 
 def authorized_categories(user_id: str) -> set[UUID] | None:
@@ -278,7 +300,8 @@ def comentarios_com_avaliacao(cur, video_id, limite, offset=0):
 
 
 @app.get("/api/videos/{video_id}")
-def get_video(video_id: UUID):
+def get_video(video_id: UUID, viewer: Annotated[dict | None, Depends(optional_user)] = None):
+    # Com token, abrir o vídeo entra no consumo do cliente (tarifação); sem token, segue público.
     with connection() as conn, conn.cursor() as cur:
         cur.execute("SELECT v.id, v.titulo, v.descricao, v.profissional_id, v.duracao_segundos, v.url_conteudo, v.data_publicacao, COALESCE(AVG(CASE WHEN a.gostou THEN 1.0 ELSE 0.0 END), 0)::float AS avaliacao_media, count(DISTINCT a.usuario_id)::int AS total_avaliacoes FROM videos v LEFT JOIN avaliacoes a ON a.video_id = v.id WHERE v.id = %s AND v.situacao = 'publicado' GROUP BY v.id", (video_id,))
         row = cur.fetchone()
@@ -361,9 +384,11 @@ def add_comment(video_id: UUID, body: CommentRequest, user: Athlete):
             (video_id, user["id"], body.conteudo.strip(), video_id),
         )
         row = cur.fetchone()
+        if row:
+            remember_user_name(cur, user)
     if not row:
         raise HTTPException(404, detail={"code": "VIDEO_NOT_FOUND", "message": "Vídeo publicado não encontrado."})
-    return success(row)
+    return success(with_user_names([row], "usuario_id", "usuario")[0])
 
 
 @app.put("/api/videos/{video_id}/comentarios/{comment_id}", summary="Editar meu comentário")
@@ -374,6 +399,8 @@ def update_comment(video_id: UUID, comment_id: UUID, body: CommentRequest, user:
             (body.conteudo, comment_id, video_id, user["id"]),
         )
         row = cur.fetchone()
+        if row:
+            remember_user_name(cur, user)
     if not row:
         raise HTTPException(404, detail={"code": "COMMENT_NOT_FOUND", "message": "Comentário não encontrado nesta conta/vídeo."})
     return success(row)
@@ -397,6 +424,8 @@ def rate_video(video_id: UUID, body: RatingRequest, user: Athlete):
     with connection() as conn, conn.cursor() as cur:
         cur.execute("INSERT INTO avaliacoes (video_id, usuario_id, gostou) SELECT %s, %s, %s WHERE EXISTS (SELECT 1 FROM videos WHERE id = %s AND situacao = 'publicado') ON CONFLICT (video_id, usuario_id) DO UPDATE SET gostou = EXCLUDED.gostou, data_atualizacao = now() RETURNING video_id, usuario_id, gostou, data_atualizacao", (video_id, user["id"], body.gostou, video_id))
         row = cur.fetchone()
+        if row:
+            remember_user_name(cur, user)
     if not row:
         raise HTTPException(404, detail={"code": "VIDEO_NOT_FOUND", "message": "Vídeo publicado não encontrado."})
     return success(row)
@@ -536,6 +565,49 @@ def delete_video(video_id: UUID, user: Professional):
 
 
 # --- Rotas internas (chamadas por outros serviços com token de serviço) -----
+
+
+@app.get("/internal/consumo/{cliente_id}/videos", tags=INTERNAL, summary="Consumo de vídeo do cliente (parcial ou completo)")
+def video_consumption(cliente_id: UUID, inicio: datetime, fim: datetime, origem: Service):
+    """Sessões de reprodução do cliente no período, para a tarifação por consumo de vídeo.
+
+    Cada sessão conta o tempo assistido (a posição mais avançada salva pelo player,
+    limitada à duração) e se o vídeo foi concluído. Não cria tabelas: lê
+    sessoes_reproducao, que o player já preenche.
+    """
+    if origem != "identidade":
+        raise HTTPException(403, detail={"code": "FORBIDDEN", "message": "Acesso restrito ao serviço de Identidade."})
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT s.sessao_id, s.video_id, v.titulo, s.iniciada_em, s.concluido,
+                   v.duracao_segundos,
+                   CASE WHEN s.concluido THEN v.duracao_segundos
+                        ELSE LEAST(s.posicao_segundos, v.duracao_segundos) END::float AS assistido_segundos
+            FROM sessoes_reproducao s
+            JOIN videos v ON v.id = s.video_id
+            WHERE s.usuario_id = %s AND s.iniciada_em >= %s AND s.iniciada_em < %s
+            ORDER BY s.iniciada_em DESC
+            LIMIT 100
+            """,
+            (cliente_id, inicio, fim),
+        )
+        sessoes = cur.fetchall()
+        cur.execute(
+            """
+            SELECT count(*)::int AS sessoes,
+                   count(*) FILTER (WHERE s.concluido)::int AS completos,
+                   count(*) FILTER (WHERE NOT s.concluido)::int AS parciais,
+                   COALESCE(sum(CASE WHEN s.concluido THEN v.duracao_segundos
+                                     ELSE LEAST(s.posicao_segundos, v.duracao_segundos) END), 0)::float AS assistido_segundos
+            FROM sessoes_reproducao s
+            JOIN videos v ON v.id = s.video_id
+            WHERE s.usuario_id = %s AND s.iniciada_em >= %s AND s.iniciada_em < %s
+            """,
+            (cliente_id, inicio, fim),
+        )
+        totais = cur.fetchone()
+    return success({"totais": totais, "sessoes": sessoes})
 
 
 @app.get("/internal/videos/{video_id}", tags=INTERNAL, summary="Situação de um vídeo")

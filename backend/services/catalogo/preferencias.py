@@ -126,3 +126,25 @@ def meu_historico(user: Athlete, response: Response):
         """, (user["id"],)).fetchall()
     ultimo = rows[0] if rows and rows[0]["ordem"] == 1 and not rows[0]["concluido"] else None
     return success({"continuar": ultimo, "historico": rows})
+
+
+@router.get("/api/atletas/me/avaliacoes", summary="Meu histórico de avaliações e comentários")
+def minhas_avaliacoes(user: Athlete, response: Response):
+    """Requisito 5 (avaliação do vídeo): o que o atleta avaliou e comentou, do mais recente ao mais antigo."""
+    response.headers["Cache-Control"] = "no-store"
+    with connection() as conn:
+        avaliacoes = conn.execute("""
+            SELECT a.video_id, v.titulo, a.gostou, a.data_atualizacao AS quando
+            FROM avaliacoes a JOIN videos v ON v.id = a.video_id
+            WHERE a.usuario_id = %s
+            ORDER BY a.data_atualizacao DESC LIMIT 100
+        """, (user["id"],)).fetchall()
+        comentarios = conn.execute("""
+            SELECT c.id, c.video_id, v.titulo, c.conteudo, c.data_criacao AS quando, a.gostou
+            FROM comentarios c
+            JOIN videos v ON v.id = c.video_id
+            LEFT JOIN avaliacoes a ON a.video_id = c.video_id AND a.usuario_id = c.usuario_id
+            WHERE c.usuario_id = %s
+            ORDER BY c.data_criacao DESC LIMIT 100
+        """, (user["id"],)).fetchall()
+    return success({"avaliacoes": avaliacoes, "comentarios": comentarios})

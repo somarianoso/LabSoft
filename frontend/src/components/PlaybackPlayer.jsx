@@ -1,9 +1,19 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { savePlayback } from "../services/wellflix.js";
-import { readPreferences } from "../services/preferences.js";
+import { dataSaverActive, readPreferences } from "../services/preferences.js";
 
 export default function PlaybackPlayer({ video, poster, token, resumeAt, onFirstSaved, onSaveError }) {
   const player = useRef(null);
+  // Adaptação à banda sem outras versões do vídeo: em conexão lenta (ou economia
+  // de dados) o arquivo só começa a baixar no play, e avisamos quando ele trava.
+  const [saver] = useState(() => dataSaverActive());
+  const [stalls, setStalls] = useState(0);
+  useEffect(() => {
+    const el = player.current;
+    const waiting = () => setStalls((count) => count + 1);
+    el.addEventListener("waiting", waiting);
+    return () => el.removeEventListener("waiting", waiting);
+  }, [video.id]);
   useEffect(() => {
     const el = player.current;
     const applySpeed = () => { el.playbackRate = readPreferences().velocidadePadrao; };
@@ -80,5 +90,12 @@ export default function PlaybackPlayer({ video, poster, token, resumeAt, onFirst
     };
   }, [video.id, token, resumeAt, onFirstSaved, onSaveError]);
 
-  return <video ref={player} src={video.mediaUrl} poster={poster} controls playsInline preload="metadata" />;
+  return <>
+    <video ref={player} src={video.mediaUrl} poster={poster} controls playsInline preload={saver ? "none" : "metadata"} />
+    {(saver || stalls >= 2) && <p className="bandwidth-note" role="status">
+      {saver
+        ? "Economia de dados ativa: o vídeo só começa a carregar quando você aperta play."
+        : "Sua conexão está lenta e o vídeo está parando para carregar. Pause alguns segundos para ele acumular, ou ative a Economia de dados em Configurações."}
+    </p>}
+  </>;
 }

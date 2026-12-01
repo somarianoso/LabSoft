@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { CircleCheck, CirclePlay } from "lucide-react";
 import { getMyAthleteProfile, getMyPlaybackHistory, updateMyAthleteName } from "../services/wellflix.js";
+import Invoice from "../components/Invoice.jsx";
+import RatingHistory from "../components/RatingHistory.jsx";
 
 const dateFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" });
 
@@ -59,6 +61,8 @@ export default function AthleteProfile({ token, go, updateSessionName }) {
   const tabs = [
     ["conta", "Minha conta"],
     ["historico", "Histórico"],
+    ["avaliacoes", "Minhas avaliações"],
+    ["fatura", "Minha fatura"],
   ];
 
   return (
@@ -100,6 +104,15 @@ export default function AthleteProfile({ token, go, updateSessionName }) {
           </button>
           {notice && <p role={notice.error ? "alert" : "status"}>{notice.message}</p>}
         </form>}
+      </section>}
+      {tab === "avaliacoes" && <section className="profile-card" aria-labelledby="profile-ratings">
+        <h2 id="profile-ratings">Minhas avaliações</h2>
+        <RatingHistory token={token} go={go} />
+      </section>}
+      {tab === "fatura" && <section className="profile-card" aria-labelledby="profile-invoice">
+        <h2 id="profile-invoice">Minha fatura</h2>
+        <p className="profile-note">O valor vem do seu consumo no mês: vídeos assistidos (parcial ou completo) e uso do serviço.</p>
+        <Invoice token={token} email={profile?.email} />
       </section>}
       {tab === "historico" && <section className="profile-card" aria-labelledby="profile-history">
         <h2 id="profile-history">Histórico de vídeos</h2>

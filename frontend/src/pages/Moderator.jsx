@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, CirclePlay, Search, ShieldCheck, X } from "lucide-react";
 import { archiveModeratedVideo, decideModeration, getModerationVideos } from "../services/wellflix.js";
 import ModerationPreview from "../components/ModerationPreview.jsx";
+import VideoBankTools from "../components/VideoBankTools.jsx";
 
 export default function Moderator({ go, user }) {
   const [queue, setQueue] = useState([]);
@@ -119,6 +120,7 @@ export default function Moderator({ go, user }) {
         </section>
       )}
       {preview && <ModerationPreview key={preview.id} item={preview} token={user.accessToken} onClose={() => setPreview(null)} />}
+      {user?.accessToken && <VideoBankTools token={user.accessToken} />}
     </main>
   );
 }

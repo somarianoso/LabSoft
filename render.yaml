@@ -15,6 +15,19 @@ services:
         sync: false
       - key: CATALOGO_API_URL
         sync: false
+      # Opcionais: envio real da fatura por e-mail e chave Pix exibida na fatura.
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USUARIO
+        sync: false
+      - key: SMTP_SENHA
+        sync: false
+      - key: SMTP_REMETENTE
+        sync: false
+      - key: PIX_CHAVE
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: AUTH_TOKEN_SECRET

@@ -4,7 +4,18 @@ import { apiRequest } from "../services/api.js";
 const serviceNames = { identidade: "Identidade", conta: "Conta", profissionais: "Profissionais", catalogo: "Catálogo" };
 const operations = {
   "POST /api/auth/sessao": "Entrar no WellFlix",
-  "PUT /api/videos/{video_id}/reproducoes/{sessao_id}": "Salvar progresso de reprodução",
+  "GET /api/videos/{video_id}": "Abrir vídeo",
+  "PUT /api/videos/{video_id}/reproducoes/{sessao_id}": "Assistir vídeo (progresso salvo)",
+  "GET /api/videos/{video_id}/avaliacao/me": "Consultar minha avaliação",
+  "DELETE /api/videos/{video_id}/avaliacao": "Remover avaliação",
+  "PUT /api/videos/{video_id}/comentarios/{comment_id}": "Editar comentário",
+  "DELETE /api/videos/{video_id}/comentarios/{comment_id}": "Excluir comentário",
+  "GET /api/atletas/me": "Abrir meu perfil",
+  "PUT /api/atletas/me/perfil": "Alterar meu perfil",
+  "GET /api/atletas/me/historico": "Consultar histórico de vídeos",
+  "GET /api/trilhas": "Abrir minhas trilhas",
+  "GET /api/assinaturas": "Consultar assinaturas",
+  "GET /api/assinaturas/atual": "Consultar assinatura atual",
   "GET /api/preferencias/me": "Consultar recomendações",
   "POST /api/trilhas": "Criar trilha",
   "POST /api/trilhas/{trail_id}/videos": "Adicionar vídeo à trilha",
@@ -17,6 +28,12 @@ const operations = {
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const preciseBrl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 5 });
 const seconds = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 });
+const clock = (totalSeconds) => {
+  const value = Math.round(totalSeconds || 0);
+  const hours = Math.floor(value / 3600);
+  const rest = `${String(Math.floor((value % 3600) / 60)).padStart(hours ? 2 : 1, "0")}:${String(value % 60).padStart(2, "0")}`;
+  return hours ? `${hours}:${rest}` : rest;
+};
 const timestamp = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium", timeZone: "America/Sao_Paulo" });
 
 export default function AdminDashboard({ token }) {
@@ -52,6 +69,8 @@ export default function AdminDashboard({ token }) {
     milliseconds: sum.milliseconds + row.duracao_ms,
     cost: sum.cost + row.custo_microrreais,
   }), { requests: 0, milliseconds: 0, cost: 0 });
+
+  const videoCost = report?.videos?.totais.custo_microrreais ?? 0;
 
   function clearReport() {
     setReport(null);
@@ -98,12 +117,31 @@ export default function AdminDashboard({ token }) {
       }.</p>}
       <h2>{report.servicos_indisponiveis.length ? "Consumo disponível" : "Consumo no período"}</h2>
       <dl className="admin-metrics">
+        <div><dt>Custo total estimado</dt><dd>{preciseBrl.format((total.cost + videoCost) / 1_000_000)}</dd></div>
+        <div><dt>Vídeos assistidos</dt><dd>{report.videos
+          ? `${report.videos.totais.completos} ${report.videos.totais.completos === 1 ? "completo" : "completos"} · ${report.videos.totais.parciais} ${report.videos.totais.parciais === 1 ? "parcial" : "parciais"}`
+          : "indisponível"}</dd></div>
+        <div><dt>Tempo assistido</dt><dd>{report.videos ? clock(report.videos.totais.assistido_segundos) : "—"}</dd></div>
         <div><dt>Operações registradas</dt><dd>{total.requests.toLocaleString("pt-BR")}</dd></div>
         <div><dt>Tempo de processamento</dt><dd>{seconds.format(total.milliseconds / 1000)} s</dd></div>
-        <div><dt>Custo estimado</dt><dd>{preciseBrl.format(total.cost / 1_000_000)}</dd></div>
       </dl>
-      <p>Tarifa demonstrativa de {brl.format(report.tarifa_reais_por_segundo)} por segundo. O tempo medido vai do recebimento da requisição até a resposta do serviço começar.</p>
-      <h2>Consumo por serviço</h2>
+      <p>O custo soma duas tarifas demonstrativas: o <strong>consumo do vídeo</strong>, {brl.format(report.tarifa_video_reais_por_minuto)} por minuto assistido (parcial ou completo), e o <strong>uso do serviço computacional</strong>, {brl.format(report.tarifa_reais_por_segundo)} por segundo de processamento, medido do recebimento da requisição até a resposta começar.</p>
+      <h2>Consumo de vídeos</h2>
+      {!report.videos && <p role="alert">Não foi possível consultar as reproduções no Catálogo agora.</p>}
+      {report.videos && (report.videos.sessoes.length ? <div className="admin-table"><table>
+        <thead><tr><th>Data e hora</th><th>Vídeo</th><th>Assistido</th><th>Situação</th><th>Custo</th></tr></thead>
+        <tbody>{report.videos.sessoes.map((row) => <tr key={row.sessao_id}>
+          <td>{timestamp.format(new Date(row.iniciada_em))}</td>
+          <td>{row.titulo}</td>
+          <td>{clock(row.assistido_segundos)} de {clock(row.duracao_segundos)}</td>
+          <td>{row.concluido ? "Completo" : "Parcial"}</td>
+          <td>{preciseBrl.format(row.custo_microrreais / 1_000_000)}</td>
+        </tr>)}</tbody>
+        <tfoot><tr><td colSpan={2}>Total no período ({report.videos.totais.sessoes} reproduções)</td>
+          <td>{clock(report.videos.totais.assistido_segundos)}</td><td />
+          <td>{preciseBrl.format(videoCost / 1_000_000)}</td></tr></tfoot>
+      </table></div> : <p>Nenhum vídeo assistido por este cliente no período.</p>)}
+      <h2>Uso do serviço computacional</h2>
       <div className="admin-table"><table>
         <thead><tr><th>Serviço</th><th>Operações</th><th>Tempo</th><th>Custo estimado</th></tr></thead>
         <tbody>{report.resumo.map((row) => <tr key={row.servico}>

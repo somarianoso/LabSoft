@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from psycopg.errors import UniqueViolation
 
 from backend.services.identidade.administracao import router as administracao_router
+from backend.services.identidade.cobranca import router as cobranca_router
 
 from backend.services.shared import eventos
 from backend.services.shared.auth import current_user, issue_token, require_role
@@ -16,6 +17,7 @@ from backend.services.shared.passwords import hash_password, verify_password
 
 app = FastAPI(title="WellFlix — Identidade e atleta", version="1.0.0")
 app.include_router(administracao_router)
+app.include_router(cobranca_router)
 configure_app(app, "identidade")
 install_error_handlers(app)
 SERVICE = "identidade"
@@ -129,7 +131,7 @@ def create_session(body: LoginRequest, request: Request):
     roles = user["papeis"]
     if body.papel not in roles:
         raise HTTPException(403, detail={"code": "FORBIDDEN", "message": "Esta conta não possui o perfil solicitado."})
-    token = issue_token(str(user["id"]), roles, body.papel)
+    token = issue_token(str(user["id"]), roles, body.papel, user["nome_completo"])
     if body.papel in {"atleta", "profissional"}:
         request.state.cliente_id = str(user["id"])
     return success({

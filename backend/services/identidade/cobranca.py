@@ -1,0 +1,241 @@
+"""Cobrança do consumo (requisito 6 do slide: "Boleto com consumo", "QR code",
+"Enviar o boleto ou QR code por e-mail").
+
+Gera, com o valor do consumo do mês, um boleto no padrão FEBRABAN (código de
+barras de 44 posições, linha digitável e dígitos verificadores) e um Pix
+"copia e cola" no padrão BR Code do Banco Central, com o QR code. Tudo é
+DEMONSTRATIVO: o banco "999" e a chave Pix não existem, então nada é pago
+de verdade. O envio por e-mail é real quando SMTP_* está configurado.
+
+Variáveis de ambiente (opcionais):
+    PIX_CHAVE        chave Pix exibida (padrão: pagamentos@wellflix.example)
+    SMTP_HOST, SMTP_PORT (587), SMTP_USUARIO, SMTP_SENHA, SMTP_REMETENTE
+"""
+
+import io
+import os
+import smtplib
+import ssl
+from datetime import date, datetime, timedelta, timezone
+from email.message import EmailMessage
+from typing import Annotated
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+import segno
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+
+from backend.services.identidade.administracao import apurar_consumo
+from backend.services.shared.auth import require_role
+from backend.services.shared.config import success
+from backend.services.shared.database import connection_factory
+
+router = APIRouter()
+connection = connection_factory("identidade")
+Atleta = Annotated[dict, Depends(require_role("atleta"))]
+BRASIL = ZoneInfo("America/Sao_Paulo")
+BANCO_DEMONSTRATIVO = "999"
+BENEFICIARIO = "WELLFLIX"
+CIDADE = "SAO PAULO"
+
+
+# --------------------------------------------------------------------- boleto
+def _mod10(numero: str) -> int:
+    soma = 0
+    for i, digito in enumerate(reversed(numero)):
+        produto = int(digito) * (2 if i % 2 == 0 else 1)
+        soma += produto // 10 + produto % 10
+    return (10 - soma % 10) % 10
+
+
+def _mod11_barras(numero: str) -> int:
+    soma = sum(int(d) * (2 + i % 8) for i, d in enumerate(reversed(numero)))
+    dv = 11 - soma % 11
+    return 1 if dv in (0, 10, 11) else dv
+
+
+def fator_vencimento(vencimento: date) -> str:
+    """Dias desde a data-base; a partir de 22/02/2025 o fator recomeça em 1000."""
+    if vencimento >= date(2025, 2, 22):
+        return str(1000 + (vencimento - date(2025, 2, 22)).days).zfill(4)
+    return str((vencimento - date(1997, 10, 7)).days).zfill(4)
+
+
+def gerar_boleto(valor_centavos: int, vencimento: date, nosso_numero: str) -> dict:
+    campo_livre = nosso_numero.zfill(25)[-25:]
+    sem_dv = f"{BANCO_DEMONSTRATIVO}9{fator_vencimento(vencimento)}{str(valor_centavos).zfill(10)}{campo_livre}"
+    dv = _mod11_barras(sem_dv)
+    barras = sem_dv[:4] + str(dv) + sem_dv[4:]
+    c1 = barras[0:4] + barras[19:24]
+    c2 = barras[24:34]
+    c3 = barras[34:44]
+    c1, c2, c3 = c1 + str(_mod10(c1)), c2 + str(_mod10(c2)), c3 + str(_mod10(c3))
+    linha = (f"{c1[:5]}.{c1[5:]} {c2[:5]}.{c2[5:]} {c3[:5]}.{c3[5:]} {barras[4]} {barras[5:19]}")
+    return {"codigo_barras": barras, "linha_digitavel": linha, "vencimento": vencimento.isoformat(),
+            "barras_svg": barras_itf_svg(barras)}
+
+
+_ITF = {"0": "nnwwn", "1": "wnnnw", "2": "nwnnw", "3": "wwnnn", "4": "nnwnw",
+        "5": "wnwnn", "6": "nwwnn", "7": "nnnww", "8": "wnnwn", "9": "nwnwn"}
+
+
+def barras_itf_svg(codigo: str, estreita: int = 2, larga: int = 5, altura: int = 60) -> str:
+    """Código de barras Intercalado 2 de 5 (o do boleto), em SVG."""
+    elementos = ["n", "n", "n", "n"]  # início: barra, espaço, barra, espaço estreitos
+    for i in range(0, len(codigo), 2):
+        barras, espacos = _ITF[codigo[i]], _ITF[codigo[i + 1]]
+        for b, e in zip(barras, espacos):
+            elementos += [b, e]
+    elementos += ["w", "n", "n"]  # fim: barra larga, espaço, barra estreita
+    x, retangulos = 10, []
+    for indice, tipo in enumerate(elementos):
+        largura = larga if tipo == "w" else estreita
+        if indice % 2 == 0:
+            retangulos.append(f'<rect x="{x}" y="0" width="{largura}" height="{altura}"/>')
+        x += largura
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {x + 10} {altura}" role="img" '
+            f'aria-label="Código de barras do boleto"><rect width="100%" height="100%" fill="#fff"/>'
+            f'<g fill="#000">{"".join(retangulos)}</g></svg>')
+
+
+# ------------------------------------------------------------------------ pix
+def _campo(identificador: str, valor: str) -> str:
+    return f"{identificador}{len(valor):02d}{valor}"
+
+
+def _crc16(dados: str) -> str:
+    crc = 0xFFFF
+    for byte in dados.encode("utf-8"):
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) if crc & 0x8000 else crc << 1
+            crc &= 0xFFFF
+    return f"{crc:04X}"
+
+
+def gerar_pix(valor_centavos: int, txid: str) -> dict:
+    chave = os.getenv("PIX_CHAVE", "pagamentos@wellflix.example")
+    conta = _campo("00", "br.gov.bcb.pix") + _campo("01", chave)
+    payload = (_campo("00", "01") + _campo("26", conta) + _campo("52", "0000") + _campo("53", "986")
+               + (_campo("54", f"{valor_centavos / 100:.2f}") if valor_centavos > 0 else "")
+               + _campo("58", "BR") + _campo("59", BENEFICIARIO) + _campo("60", CIDADE)
+               + _campo("62", _campo("05", txid[:25])) + "6304")
+    payload += _crc16(payload)
+    qr = segno.make(payload, error="m")
+    svg = io.BytesIO()
+    qr.save(svg, kind="svg", scale=6, border=2, dark="#050807", light="#ffffff", xmldecl=False, svgns=True)
+    png = io.BytesIO()
+    qr.save(png, kind="png", scale=8, border=2)
+    return {"copia_e_cola": payload, "chave": chave, "qr_svg": svg.getvalue().decode("utf-8"), "_qr_png": png.getvalue()}
+
+
+# --------------------------------------------------------------------- fatura
+def _periodo(mes: str | None):
+    hoje = datetime.now(BRASIL).date()
+    if mes:
+        try:
+            ano, numero = (int(parte) for parte in mes.split("-"))
+            inicio_local = date(ano, numero, 1)
+        except ValueError:
+            raise HTTPException(422, detail={"code": "INVALID_MONTH", "message": "Use o mês no formato AAAA-MM."})
+    else:
+        inicio_local = hoje.replace(day=1)
+    fim_local = (inicio_local.replace(day=28) + timedelta(days=4)).replace(day=1)
+    para_utc = lambda d: datetime(d.year, d.month, d.day, tzinfo=BRASIL).astimezone(timezone.utc)
+    return inicio_local, para_utc(inicio_local), para_utc(fim_local), fim_local
+
+
+def _plural(quantidade: int, singular: str, plural: str) -> str:
+    return f"{quantidade} {singular if quantidade == 1 else plural}"
+
+
+def montar_fatura(cliente_id: UUID, mes: str | None) -> dict:
+    inicio_local, inicio, fim, fim_local = _periodo(mes)
+    consumo = apurar_consumo(cliente_id, inicio, min(fim, datetime.now(timezone.utc)))
+    # microrreais -> centavos, arredondando para cima (cobrança nunca é menor que o consumo)
+    valor_centavos = -(-consumo["custo_total_microrreais"] // 10_000)
+    referencia = f"{inicio_local:%Y%m}"
+    nosso_numero = f"{referencia}{cliente_id.int % 10**17:017d}"
+    vencimento = max(fim_local + timedelta(days=9), datetime.now(BRASIL).date() + timedelta(days=3))
+    pix = gerar_pix(valor_centavos, f"WF{referencia}{cliente_id.hex[:12]}".upper())
+    videos = consumo["videos"]
+    return {
+        "mes": f"{inicio_local:%Y-%m}",
+        "valor_centavos": valor_centavos,
+        "itens": [
+            {"descricao": "Consumo de vídeo (parcial e completo)",
+             "detalhe": (_plural(videos['totais']['completos'], "completo", "completos") + ", "
+                         + _plural(videos['totais']['parciais'], "parcial", "parciais")
+                         if videos else "indisponível no momento"),
+             "microrreais": videos["totais"]["custo_microrreais"] if videos else 0},
+            {"descricao": "Uso do serviço computacional",
+             "detalhe": _plural(sum(item['requisicoes'] for item in consumo['resumo']), "operação", "operações"),
+             "microrreais": sum(item["custo_microrreais"] for item in consumo["resumo"])},
+        ],
+        "servicos_indisponiveis": consumo["servicos_indisponiveis"],
+        "boleto": gerar_boleto(valor_centavos, vencimento, nosso_numero),
+        "pix": pix,
+        "demonstrativo": True,
+    }
+
+
+def _dados_cliente(cliente_id) -> dict:
+    with connection() as conn:
+        row = conn.execute("SELECT nome_completo, email FROM usuarios WHERE id = %s", (cliente_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, detail={"code": "USER_NOT_FOUND", "message": "Conta não encontrada."})
+    return row
+
+
+def _publico(fatura: dict) -> dict:
+    return {**fatura, "pix": {k: v for k, v in fatura["pix"].items() if not k.startswith("_")}}
+
+
+@router.get("/api/consumo/me/fatura", summary="Minha fatura do mês (boleto e Pix com o consumo)")
+def minha_fatura(user: Atleta, response: Response, mes: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$")] = None):
+    response.headers["Cache-Control"] = "no-store"
+    return success(_publico(montar_fatura(UUID(user["id"]), mes)))
+
+
+def _reais(centavos: int) -> str:
+    return f"R$ {centavos / 100:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+@router.post("/api/consumo/me/fatura/email", summary="Enviar minha fatura por e-mail")
+def enviar_fatura(user: Atleta, mes: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$")] = None):
+    host = os.getenv("SMTP_HOST")
+    if not host:
+        raise HTTPException(503, detail={"code": "EMAIL_DISABLED",
+                                         "message": "O envio de e-mail não está configurado neste servidor."})
+    cliente = _dados_cliente(user["id"])
+    fatura = montar_fatura(UUID(user["id"]), mes)
+    remetente = os.getenv("SMTP_REMETENTE") or os.getenv("SMTP_USUARIO")
+    mensagem = EmailMessage()
+    mensagem["Subject"] = f"WellFlix · fatura de consumo {fatura['mes']} ({_reais(fatura['valor_centavos'])})"
+    mensagem["From"] = remetente
+    mensagem["To"] = cliente["email"]
+    texto = (f"Olá, {cliente['nome_completo']}!\n\nSua fatura de consumo de {fatura['mes']}: "
+             f"{_reais(fatura['valor_centavos'])} (vencimento {fatura['boleto']['vencimento']}).\n\n"
+             f"Boleto (linha digitável): {fatura['boleto']['linha_digitavel']}\n\n"
+             f"Pix copia e cola: {fatura['pix']['copia_e_cola']}\n\n"
+             "Documento demonstrativo do projeto WellFlix: não realize pagamento.\n")
+    mensagem.set_content(texto)
+    mensagem.add_alternative(f"""<html><body style="font-family:Arial,sans-serif;color:#13201a">
+<h2 style="color:#15803d">WellFlix · fatura de consumo {fatura['mes']}</h2>
+<p>Olá, {cliente['nome_completo']}! Valor: <strong>{_reais(fatura['valor_centavos'])}</strong>,
+vencimento {fatura['boleto']['vencimento']}.</p>
+<h3>Boleto</h3><p style="font-family:monospace;font-size:15px">{fatura['boleto']['linha_digitavel']}</p>
+<h3>Pix</h3><p><img src="cid:qrpix" alt="QR code Pix" width="220" height="220"></p>
+<p style="font-family:monospace;font-size:12px;word-break:break-all">{fatura['pix']['copia_e_cola']}</p>
+<p style="color:#5f6d67;font-size:12px">Documento demonstrativo do projeto WellFlix: não realize pagamento.</p>
+</body></html>""", subtype="html")
+    mensagem.get_payload()[1].add_related(fatura["pix"]["_qr_png"], "image", "png", cid="<qrpix>")
+    try:
+        with smtplib.SMTP(host, int(os.getenv("SMTP_PORT", "587")), timeout=20) as smtp:
+            smtp.starttls(context=ssl.create_default_context())
+            if os.getenv("SMTP_USUARIO"):
+                smtp.login(os.getenv("SMTP_USUARIO"), os.getenv("SMTP_SENHA", ""))
+            smtp.send_message(mensagem)
+    except (smtplib.SMTPException, OSError):
+        raise HTTPException(502, detail={"code": "EMAIL_FAILED", "message": "Não foi possível enviar o e-mail agora."})
+    return success({"enviado_para": cliente["email"], "mes": fatura["mes"]})
