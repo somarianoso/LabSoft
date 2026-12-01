@@ -12,6 +12,7 @@ export const defaultPreferences = Object.freeze({
   reduzirAnimacoes: false,
   velocidadePadrao: 1, // 0.75 | 1 | 1.25 | 1.5 | 2
   economiaDados: "auto", // auto (pela conexão) | sempre | nunca
+  qualidadeVideo: "auto", // auto | maxima | padrao | minima
   retomarAutomaticamente: true,
   mostrarMotivoRecomendacao: true,
   paginaInicial: "home", // home | explorar | trilhas
@@ -24,14 +25,22 @@ const allowed = {
   velocidadePadrao: [0.75, 1, 1.25, 1.5, 2],
   paginaInicial: ["home", "explorar", "trilhas"],
   economiaDados: ["auto", "sempre", "nunca"],
+  qualidadeVideo: ["auto", "maxima", "padrao", "minima"],
 };
+
+/** Velocidade estimada da conexão em Mbit/s (Network Information API), ou null. */
+export function connectionMbps() {
+  const connection = typeof navigator !== "undefined" ? navigator.connection : null;
+  return connection && typeof connection.downlink === "number" && connection.downlink > 0 ? connection.downlink : null;
+}
 
 /** Conexão lenta ou modo de economia do aparelho (Network Information API, quando existe). */
 export function slowConnection() {
   const connection = typeof navigator !== "undefined" ? navigator.connection : null;
   if (!connection) return false;
-  return Boolean(connection.saveData) || ["slow-2g", "2g", "3g"].includes(connection.effectiveType)
-    || (typeof connection.downlink === "number" && connection.downlink > 0 && connection.downlink < 1.5);
+  // O vídeo padrão usa ~0,45 Mbit/s: só é "lenta" de verdade abaixo de 1 Mbit/s ou em 2G.
+  return Boolean(connection.saveData) || ["slow-2g", "2g"].includes(connection.effectiveType)
+    || (typeof connection.downlink === "number" && connection.downlink > 0 && connection.downlink < 1);
 }
 
 export function dataSaverActive(prefs = readPreferences()) {

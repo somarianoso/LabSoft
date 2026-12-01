@@ -142,7 +142,10 @@ def subscription_history(user: Athlete):
             SELECT a.id, a.situacao, a.metodo_pagamento, a.referencia_pagamento,
                    a.data_inicio, a.data_vencimento, a.data_criacao,
                    p.codigo AS codigo_plano, p.nome AS nome_plano,
-                   p.preco_mensal_centavos
+                   p.preco_mensal_centavos,
+                   COALESCE((SELECT json_agg(json_build_object('id', ca.categoria_id, 'nome', ca.categoria_nome)
+                                             ORDER BY ca.categoria_nome)
+                             FROM categorias_assinatura ca WHERE ca.assinatura_id = a.id), '[]'::json) AS categorias
             FROM assinaturas a
             JOIN planos p ON p.id = a.plano_id
             WHERE a.atleta_id = %s
@@ -152,17 +155,6 @@ def subscription_history(user: Athlete):
             (user["id"],),
         )
         rows = cur.fetchall()
-        for row in rows:
-            cur.execute(
-                """
-                SELECT categoria_id AS id, categoria_nome AS nome
-                FROM categorias_assinatura
-                WHERE assinatura_id = %s
-                ORDER BY categoria_nome
-                """,
-                (row["id"],),
-            )
-            row["categorias"] = cur.fetchall()
     return success(rows)
 
 

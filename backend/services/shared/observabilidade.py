@@ -33,6 +33,7 @@ from fastapi import FastAPI, Request
 SERVICOS = ["identidade", "conta", "profissionais", "catalogo"]
 
 request_id: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
+metodo_requisicao: contextvars.ContextVar[str] = contextvars.ContextVar("metodo_requisicao", default="")
 INSTANCIA = os.getenv("RENDER_INSTANCE_ID") or uuid.uuid4().hex[:8]
 _log_http = logging.getLogger("wellflix.http")
 
@@ -147,6 +148,7 @@ def instalar(app: FastAPI, servico: str) -> None:
     async def correlacionar(request: Request, call_next):
         rid = request.headers.get("x-request-id") or novo_request_id()
         token = request_id.set(rid[:36])
+        metodo_requisicao.set(request.method)
         inicio = time.perf_counter()
         status = 500
         try:

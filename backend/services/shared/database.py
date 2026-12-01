@@ -9,12 +9,13 @@ dados de outro serviço só podem ser obtidos pela API dele.
 import os
 import re
 import threading
+import time
 from contextlib import contextmanager
 
 import psycopg
 from psycopg.rows import dict_row
 
-from backend.services.shared.observabilidade import request_id
+from backend.services.shared.observabilidade import metodo_requisicao, request_id
 
 _SCHEMA_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
@@ -44,6 +45,13 @@ def connect(schema: str, **kwargs) -> psycopg.Connection:
 
 
 _pools: dict[str, "ConnectionPool"] = {}
+_ultimo_uso: dict[int, float] = {}
+
+
+def _checar_se_parada(conn) -> None:
+    """Só faz o "ping" em conexões paradas há mais de 30 s (cada ida ao banco custa caro)."""
+    if time.monotonic() - _ultimo_uso.get(id(conn), 0) > 30:
+        conn.execute("")
 _pools_lock = threading.Lock()
 
 
@@ -71,7 +79,7 @@ def _pool(schema: str):
                 max_size=int(os.getenv("DB_POOL_MAX", "4")),
                 max_idle=300,
                 max_lifetime=1800,
-                check=ConnectionPool.check_connection,  # descarta conexões que o servidor fechou
+                check=_checar_se_parada,  # descarta conexões que o servidor fechou
                 name=f"wellflix-{schema}",
                 open=True,
             )
@@ -83,10 +91,13 @@ def pooled(schema: str):
     """Conexão do pool, numa transação (commit no fim, rollback em erro)."""
     with _pool(schema).connection() as conn:
         rid = request_id.get()
-        if _CORRELACAO.fullmatch(rid):
-            # vale só para esta transação (o outbox lê com current_setting)
+        if _CORRELACAO.fullmatch(rid) and metodo_requisicao.get() not in ("GET", "HEAD"):
+            # vale só para esta transação (o outbox lê com current_setting); leituras não gravam eventos
             conn.execute("SELECT set_config('wellflix.correlacao', %s, true)", (rid,))
-        yield conn
+        try:
+            yield conn
+        finally:
+            _ultimo_uso[id(conn)] = time.monotonic()
 
 
 def connection_factory(default_schema: str):

@@ -144,6 +144,15 @@ export default function Settings({ user, go }) {
           </div>
           <div className="setting-row">
             <span>
+              <span className="setting-label">Qualidade do vídeo</span>
+              <small>Automática escolhe pela sua conexão e baixa a qualidade se o vídeo travar.</small>
+            </span>
+            <Segmented name="Qualidade do vídeo" value={prefs.qualidadeVideo}
+              options={[["auto", "Automática"], ["maxima", "Máxima"], ["padrao", "Padrão"], ["minima", "Econômica"]]}
+              onChange={(value) => update("qualidadeVideo", value)} />
+          </div>
+          <div className="setting-row">
+            <span>
               <span className="setting-label">Economia de dados</span>
               <small>Automático liga sozinho em conexão lenta: o vídeo só carrega quando você aperta play.</small>
             </span>

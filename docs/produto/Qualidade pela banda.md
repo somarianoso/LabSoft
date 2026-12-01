@@ -1,23 +1,24 @@
 # Qualidade do vídeo conforme a banda (requisito 4)
 
-**Pergunta:** dá para adaptar a qualidade à conexão sem gerar outras versões do mesmo vídeo?
+O slide pede "Configuração da definição do vídeo com a banda". O navegador só troca de resolução se existirem **versões** do mesmo vídeo, e é assim que YouTube e Netflix fazem. Por isso cada aula pode ter, além do arquivo original, versões em outras resoluções.
 
-**Resposta curta:** trocar de *resolução* não dá. O navegador só consegue mudar de qualidade se existirem versões diferentes do arquivo (é assim que YouTube e Netflix fazem, com HLS ou DASH). Com um único MP4, o que se ajusta é *quando* e *quanto* baixar.
+## Como funciona
 
-## O que foi implementado (sem novas versões)
+- **Banco (só acrescenta):** a migration `catalogo/008_video_versoes.sql` cria `video_versoes` e `video_versao_blocos`. O arquivo original continua em `video_arquivos` e é a qualidade **Padrão** (360p nas aulas da plataforma).
+- **Enviar uma versão:** `POST /api/videos/{id}/versoes` (multipart `arquivo` + `qualidade` = 240p, 360p, 480p, 720p ou 1080p). Só o profissional dono do vídeo ou um moderador pode enviar. A altura do MP4 precisa bater com a qualidade informada, e uma versão já existente não é substituída.
+- **Assistir:** `GET /api/videos/{id}/midia?qualidade=720p`. Sem essa versão, a rota entrega a Padrão. O detalhe do vídeo (`GET /api/videos/{id}`) lista as qualidades disponíveis.
+- **Player:** seletor **Qualidade** com Automática, as versões do vídeo e Padrão. A troca mantém o ponto do vídeo e continua tocando.
+  - *Automática:* abaixo de 1 Mbit/s (ou com "economia de dados" no aparelho), usa a menor versão; a partir de 3 Mbit/s, a maior; entre os dois, a Padrão. A velocidade vem da [Network Information API](https://developer.mozilla.org/docs/Web/API/Network_Information_API). Se o vídeo travar duas vezes durante a reprodução, desce um nível.
+  - A escolha fica salva em **Configurações → Qualidade do vídeo** (Automática, Máxima, Padrão ou Econômica).
+- **Economia de dados:** com conexão lenta, o vídeo só começa a baixar no play.
 
-- **Economia de dados** em Configurações: `Automático` (padrão), `Sempre` ou `Nunca`.
-- No modo automático, a [Network Information API](https://developer.mozilla.org/docs/Web/API/Network_Information_API) detecta conexão lenta (2G/3G, menos de 1,5 Mbit/s ou "economia de dados" do aparelho). Nesse caso, o player usa `preload="none"`: nada é baixado até o play.
-- Se o vídeo travar duas vezes para carregar, aparece um aviso explicando o que fazer.
-- Os vídeos são gravados em 640×360, H.264 a cerca de 420 kbit/s, com `faststart`. Assim eles começam a tocar antes do download terminar e funcionam bem mesmo em 3G.
+## Versões das aulas de demonstração
 
-## Alternativas avaliadas
+| Versão | Taxa | Aulas |
+| --- | --- | --- |
+| 720p | ~1,2 Mbit/s | quando a origem é Full HD (preparação física, frutas e vegetais, prato equilibrado) |
+| 480p | ~0,8 Mbit/s | quando a origem tem 480p ou mais |
+| Padrão (360p) | ~0,42 Mbit/s | todas |
+| 240p (Econômica) | ~0,18 Mbit/s | todas |
 
-| Opção | Precisa de outras versões? | Prós | Contras |
-| --- | --- | --- | --- |
-| Economia de dados + bitrate baixo (feito) | Não | Simples, sem custo, funciona hoje | Não muda a resolução |
-| Transcodificar sob demanda no servidor | Não guarda versões, mas gera na hora | Ajusta a qualidade de verdade | Usa muita CPU; inviável no plano gratuito do Render |
-| Plataforma de vídeo (Cloudflare Stream, Mux, YouTube) | Gera as versões do lado dela | Qualidade adaptativa real, sem trabalho no nosso servidor | Serviço externo e custo |
-| HLS com 2–3 resoluções geradas no envio | Sim | Padrão do mercado | Mais espaço no banco e processamento no envio |
-
-**Recomendação:** para o projeto, manter a economia de dados. Se a adaptação real de resolução for obrigatória, a forma mais barata é gerar 2 resoluções no envio (o serviço de catálogo já tem PyAV) e usar HLS.
+As versões são geradas fora do servidor (o plano gratuito do Render não tem CPU para converter vídeo) e enviadas pela rota acima.

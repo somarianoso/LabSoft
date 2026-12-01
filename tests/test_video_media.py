@@ -39,12 +39,21 @@ class MediaTest(TestCase):
             self.assertEqual(error.exception.headers["Content-Range"], "bytes */10")
 
     def test_range_crosses_database_blocks(self):
-        cursor = MagicMock()
-        cursor.__iter__.return_value = iter([{"numero": 1, "conteudo": b"EFGH"}, {"numero": 2, "conteudo": b"IJKL"}])
         with patch.object(midia, "BLOCK_SIZE", 4), patch.object(midia, "connection") as connect:
-            connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cursor
+            conn = connect.return_value.__enter__.return_value
+            conn.execute.return_value.fetchall.return_value = [{"numero": 1, "conteudo": b"EFGH"}, {"numero": 2, "conteudo": b"IJKL"}]
             self.assertEqual(b"".join(midia.read_blocks("id", 6, 9)), b"GHIJ")
-            self.assertEqual(cursor.execute.call_args.args[1], ("id", 1, 2))
+            self.assertEqual(conn.execute.call_args.args[1], ("id", 1, 2))
+
+    def test_streaming_devolve_a_conexao_a_cada_lote(self):
+        blocos = {n: bytes([65 + n]) * 4 for n in range(5)}
+        with patch.object(midia, "BLOCK_SIZE", 4), patch.object(midia, "BLOCOS_POR_LOTE", 2), \
+                patch.object(midia, "connection") as connect:
+            conn = connect.return_value.__enter__.return_value
+            conn.execute.side_effect = lambda sql, args: MagicMock(fetchall=lambda: [
+                {"numero": n, "conteudo": blocos[n]} for n in range(args[-2], args[-1] + 1)])
+            self.assertEqual(b"".join(midia.read_blocks("id", 0, 19)), b"".join(blocos.values()))
+            self.assertEqual(connect.call_count, 3)  # 5 blocos em lotes de 2
 
     def test_upload_and_visibility_routes(self):
         client = TestClient(main.app)

@@ -8,10 +8,10 @@ from psycopg.errors import ForeignKeyViolation, UniqueViolation
 
 from backend.services.catalogo.assistente import router as assistente_router
 from backend.services.catalogo.gestao import router as gestao_router
-from backend.services.catalogo.midia import media_response, store_file, validate_mp4
+from backend.services.catalogo.midia import QUALIDADES, media_response, store_file, store_version, validate_mp4, video_dimensions
 from backend.services.catalogo.preferencias import router as preferencias_router
 from backend.services.shared import clients, eventos
-from backend.services.shared.auth import optional_user, require_role, require_service
+from backend.services.shared.auth import current_user, optional_user, require_role, require_service
 from backend.services.shared.config import configure_app, success
 from backend.services.shared.database import connection_factory
 from backend.services.shared.errors import install_error_handlers
@@ -99,18 +99,23 @@ class ModerationDecision(BaseModel):
     situacao: str
 
 
-def user_names(ids) -> dict[str, str]:
-    """Nomes dos usuários pela réplica local (alimentada pelo tópico wellflix.identidade.usuarios)."""
+def user_names(ids, cur=None) -> dict[str, str]:
+    """Nomes dos usuários pela réplica local (alimentada pelo tópico wellflix.identidade.usuarios).
+
+    Com ``cur``, reaproveita a conexão da requisição (menos idas ao banco).
+    """
     unique = list({str(item) for item in ids if item})
     if not unique:
         return {}
-    with connection() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id, nome_completo FROM usuarios_replica WHERE id = ANY(%s::uuid[])", (unique,))
-        return {str(row["id"]): row["nome_completo"] for row in cur.fetchall()}
+    if cur is None:
+        with connection() as conn, conn.cursor() as own:
+            return user_names(unique, own)
+    cur.execute("SELECT id, nome_completo FROM usuarios_replica WHERE id = ANY(%s::uuid[])", (unique,))
+    return {str(row["id"]): row["nome_completo"] for row in cur.fetchall()}
 
 
-def with_user_names(rows: list[dict], id_key: str, name_key: str) -> list[dict]:
-    names = user_names(row[id_key] for row in rows)
+def with_user_names(rows: list[dict], id_key: str, name_key: str, cur=None) -> list[dict]:
+    names = user_names((row[id_key] for row in rows), cur)
     for row in rows:
         row[name_key] = names.get(str(row[id_key]))
     return rows
@@ -276,7 +281,12 @@ def list_videos(q: str | None = None, categoria: str | None = None, avaliacao_mi
         clauses.append("EXISTS (SELECT 1 FROM categorias_video cv JOIN categorias c ON c.id = cv.categoria_id WHERE cv.video_id = v.id AND c.nome = %s)")
         params.append(categoria.strip())
     where = " AND ".join(clauses)
-    sql = f"SELECT v.id, v.titulo, v.descricao, v.profissional_id, v.duracao_segundos, v.url_conteudo, v.data_publicacao, COALESCE(AVG(CASE WHEN a.gostou THEN 1.0 ELSE 0.0 END), 0)::float AS avaliacao_media, count(DISTINCT a.usuario_id)::int AS total_avaliacoes FROM videos v LEFT JOIN avaliacoes a ON a.video_id = v.id WHERE {where} GROUP BY v.id"
+    # Categorias na mesma consulta (antes era uma consulta por vídeo).
+    sql = (f"SELECT v.id, v.titulo, v.descricao, v.profissional_id, v.duracao_segundos, v.url_conteudo, v.data_publicacao, "
+           f"COALESCE(AVG(CASE WHEN a.gostou THEN 1.0 ELSE 0.0 END), 0)::float AS avaliacao_media, count(DISTINCT a.usuario_id)::int AS total_avaliacoes, "
+           f"COALESCE((SELECT json_agg(json_build_object('id', c.id, 'nome', c.nome) ORDER BY c.nome) FROM categorias c "
+           f"JOIN categorias_video cv ON cv.categoria_id = c.id WHERE cv.video_id = v.id), '[]'::json) AS categorias "
+           f"FROM videos v LEFT JOIN avaliacoes a ON a.video_id = v.id WHERE {where} GROUP BY v.id")
     if avaliacao_minima is not None:
         sql += " HAVING COALESCE(AVG(CASE WHEN a.gostou THEN 1.0 ELSE 0.0 END), 0) >= %s"
         params.append(avaliacao_minima)
@@ -285,10 +295,8 @@ def list_videos(q: str | None = None, categoria: str | None = None, avaliacao_mi
     with connection() as conn, conn.cursor() as cur:
         cur.execute(sql, params)
         rows = cur.fetchall()
-        for row in rows:
-            cur.execute("SELECT c.id, c.nome FROM categorias c JOIN categorias_video cv ON cv.categoria_id = c.id WHERE cv.video_id = %s ORDER BY c.nome", (row["id"],))
-            row["categorias"] = cur.fetchall()
-    return success(with_user_names(rows, "profissional_id", "profissional"))
+        with_user_names(rows, "profissional_id", "profissional", cur)
+    return success(rows)
 
 
 def comentarios_com_avaliacao(cur, video_id, limite, offset=0):
@@ -316,9 +324,11 @@ def get_video(video_id: UUID, viewer: Annotated[dict | None, Depends(optional_us
             cur.execute("SELECT c.id, c.nome FROM categorias c JOIN categorias_video cv ON cv.categoria_id = c.id WHERE cv.video_id = %s ORDER BY c.nome", (video_id,))
             row["categorias"] = cur.fetchall()
             row["comentarios"] = comentarios_com_avaliacao(cur, video_id, 100)
+            cur.execute("SELECT qualidade, largura, altura, taxa_kbps FROM video_versoes WHERE video_id = %s ORDER BY altura DESC", (video_id,))
+            row["qualidades"] = cur.fetchall()
+            names = user_names([row["profissional_id"]] + [c["usuario_id"] for c in row["comentarios"]], cur)
     if not row:
         raise HTTPException(404, detail={"code": "VIDEO_NOT_FOUND", "message": "Vídeo não encontrado ou ainda não publicado."})
-    names = user_names([row["profissional_id"]] + [c["usuario_id"] for c in row["comentarios"]])
     row["profissional"] = names.get(str(row["profissional_id"]))
     for comment in row["comentarios"]:
         comment["usuario"] = names.get(str(comment["usuario_id"]))
@@ -511,8 +521,37 @@ def upload_video(user: Professional, arquivo: UploadFile, titulo: Annotated[str,
 
 
 @app.get("/api/videos/{video_id}/midia")
-def published_media(video_id: UUID, range_header: Annotated[str | None, Header(alias="Range")] = None, download: bool = False):
-    return media_response(video_id, range_header, download=download)
+def published_media(video_id: UUID, range_header: Annotated[str | None, Header(alias="Range")] = None, download: bool = False,
+                    qualidade: Annotated[str | None, Query(pattern=r"^(240p|360p|480p|720p|1080p)$")] = None):
+    return media_response(video_id, range_header, download=download, qualidade=qualidade)
+
+
+@app.post("/api/videos/{video_id}/versoes", status_code=status.HTTP_201_CREATED,
+          summary="Enviar outra qualidade do vídeo (moderador ou profissional dono)")
+def upload_version(video_id: UUID, arquivo: UploadFile, qualidade: Annotated[str, Form()],
+                   user: Annotated[dict, Depends(current_user)]):
+    if qualidade not in QUALIDADES:
+        raise HTTPException(422, detail={"code": "INVALID_QUALITY", "message": "Use 240p, 360p, 480p, 720p ou 1080p."})
+    with connection() as conn:
+        dono = conn.execute("SELECT profissional_id FROM videos WHERE id = %s", (video_id,)).fetchone()
+    if not dono:
+        raise HTTPException(404, detail={"code": "VIDEO_NOT_FOUND", "message": "Vídeo não encontrado."})
+    if "moderador" not in user["roles"] and str(dono["profissional_id"]) != user["id"]:
+        raise HTTPException(403, detail={"code": "FORBIDDEN", "message": "Só o profissional dono ou um moderador envia versões."})
+    with connection() as conn:
+        if conn.execute("SELECT 1 FROM video_versoes WHERE video_id = %s AND qualidade = %s", (video_id, qualidade)).fetchone():
+            raise HTTPException(409, detail={"code": "VERSION_EXISTS", "message": f"Este vídeo já tem a versão {qualidade}."})
+    name, size = validate_mp4(arquivo)
+    width, height, kbps = video_dimensions(arquivo)
+    esperado = int(qualidade[:-1])
+    if not esperado * 0.75 <= height <= esperado * 1.25:
+        raise HTTPException(422, detail={"code": "QUALITY_MISMATCH", "message": f"O arquivo tem {height}p de altura, não {qualidade}."})
+    try:
+        with connection() as conn, conn.cursor() as cur:
+            store_version(cur, video_id, qualidade, arquivo, name, size, width, height, kbps)
+    except UniqueViolation:
+        raise HTTPException(409, detail={"code": "VERSION_EXISTS", "message": f"Este vídeo já tem a versão {qualidade}."})
+    return success({"video_id": video_id, "qualidade": qualidade, "largura": width, "altura": height, "taxa_kbps": kbps, "tamanho": size})
 
 
 @app.get("/api/videos/{video_id}/previa")

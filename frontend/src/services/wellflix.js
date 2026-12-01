@@ -63,6 +63,7 @@ export function mapVideo(video) {
     rating: Number(video.avaliacao_media || 0) * 5,
     totalRatings: video.total_avaliacoes || 0,
     status: video.situacao,
+    qualities: video.qualidades || [],
     createdAt: video.data_criacao,
     comments: (video.comentarios || []).map((comment) => ({
       id: comment.id,

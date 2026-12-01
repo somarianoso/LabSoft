@@ -5284,3 +5284,18 @@ select:focus,
 @media (max-width: 600px) {
   .rating-history li { grid-template-columns: 1fr; }
 }
+
+/* Seletor de qualidade do vídeo (requisito 4) */
+.player-quality { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+.player-quality label { font-weight: 600; font-size: 14px; }
+.player-quality select { min-height: 38px; padding: 6px 10px; }
+.player-quality small { color: var(--muted); font-size: 12px; }
+/* A altura fixa vale só para a imagem/vídeo: a barra de qualidade e os avisos
+   ficam visíveis logo abaixo, em vez de cortados pela caixa do player. */
+.player { height: auto; overflow: visible; }
+.player > video,
+.player > img { display: block; height: 430px; border-radius: 14px; }
+@media (max-width: 700px) {
+  .player > video,
+  .player > img { height: 240px; }
+}
