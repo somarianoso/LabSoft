@@ -78,3 +78,14 @@ class AssistenteTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EnderecosDosServicosTest(unittest.TestCase):
+    def test_no_render_sem_variavel_usa_url_publica(self):
+        from backend.services.shared import clients
+        with patch.dict(os.environ, {"RENDER": "true"}, clear=True):
+            self.assertEqual(clients.base_url("catalogo"), clients.RENDER_URLS["catalogo"])
+        with patch.dict(os.environ, {"RENDER": "true", "CATALOGO_API_URL": "https://outro.exemplo"}, clear=True):
+            self.assertEqual(clients.base_url("catalogo"), "https://outro.exemplo")
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(clients.base_url("catalogo"), "http://localhost:8004")

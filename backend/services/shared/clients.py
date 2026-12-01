@@ -10,7 +10,9 @@ Endereços configurados por variável de ambiente:
 
     IDENTIDADE_API_URL, CONTA_API_URL, PROFISSIONAIS_API_URL, CATALOGO_API_URL
 
-Sem a variável, usa as portas locais padrão (8001 a 8004).
+Sem a variável, usa as portas locais padrão (8001 a 8004). No Render (que
+define RENDER=true sozinho), usa as URLs públicas já publicadas: assim um
+serviço sem a variável configurada não tenta falar com "localhost".
 """
 
 import logging
@@ -32,6 +34,14 @@ DEFAULT_URLS = {
     "catalogo": "http://localhost:8004",
 }
 
+# URLs públicas dos serviços no Render (as mesmas de scripts/configurar_render.py).
+RENDER_URLS = {
+    "identidade": "https://wellflix-identidade-sophia.onrender.com",
+    "conta": "https://wellflix-conta-maria.onrender.com",
+    "profissionais": "https://wellflix-profissionais-moderadores.onrender.com",
+    "catalogo": "https://wellflix-catalogo-luis.onrender.com",
+}
+
 _client: httpx.Client | None = None
 
 
@@ -45,7 +55,8 @@ def _http() -> httpx.Client:
 
 
 def base_url(service: str) -> str:
-    url = os.getenv(f"{service.upper()}_API_URL", "").strip() or DEFAULT_URLS[service]
+    padrao = RENDER_URLS if os.getenv("RENDER", "").lower() == "true" else DEFAULT_URLS
+    url = os.getenv(f"{service.upper()}_API_URL", "").strip() or padrao[service]
     if not url.startswith(("http://", "https://")):
         url = f"https://{url}"
     return url.rstrip("/")
