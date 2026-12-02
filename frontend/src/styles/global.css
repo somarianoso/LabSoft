@@ -5299,3 +5299,7 @@ select:focus,
   .player > video,
   .player > img { height: 240px; }
 }
+.invoice-warning { margin: 12px 0 0; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(246, 205, 74, 0.5);
+  background: rgba(246, 205, 74, 0.1); color: var(--text); font-size: 14px; line-height: 1.5; }
+.invoice-warning strong { color: #f6cd4a; }
+html[data-tema="claro"] .invoice-warning strong { color: #92400e; }

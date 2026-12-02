@@ -16,6 +16,11 @@ services:
       - key: CATALOGO_API_URL
         sync: false
       # Opcionais: envio real da fatura por e-mail e chave Pix exibida na fatura.
+      # No plano gratuito o Render bloqueia SMTP: use BREVO_API_KEY + EMAIL_REMETENTE.
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_REMETENTE
+        sync: false
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT

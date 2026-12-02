@@ -5,13 +5,20 @@ Gera, com o valor do consumo do mês, um boleto no padrão FEBRABAN (código de
 barras de 44 posições, linha digitável e dígitos verificadores) e um Pix
 "copia e cola" no padrão BR Code do Banco Central, com o QR code. Tudo é
 DEMONSTRATIVO: o banco "999" e a chave Pix não existem, então nada é pago
-de verdade. O envio por e-mail é real quando SMTP_* está configurado.
+de verdade. Todo e-mail enviado avisa, no assunto e no topo, que é um trabalho
+acadêmico da disciplina de LabSoft e que NÃO deve ser pago.
 
-Variáveis de ambiente (opcionais):
-    PIX_CHAVE        chave Pix exibida (padrão: pagamentos@wellflix.example)
+Envio do e-mail (o primeiro que estiver configurado):
+    BREVO_API_KEY + EMAIL_REMETENTE   API HTTPS da Brevo (funciona no plano
+                                      gratuito do Render, que bloqueia SMTP)
     SMTP_HOST, SMTP_PORT (587), SMTP_USUARIO, SMTP_SENHA, SMTP_REMETENTE
+                                      SMTP comum (para rodar localmente)
+Outras (opcionais):
+    PIX_CHAVE        chave Pix exibida (padrão: pagamentos@wellflix.example)
 """
 
+import base64
+import html
 import io
 import os
 import smtplib
@@ -22,6 +29,7 @@ from typing import Annotated
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+import httpx
 import segno
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
@@ -201,34 +209,62 @@ def _reais(centavos: int) -> str:
     return f"R$ {centavos / 100:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-@router.post("/api/consumo/me/fatura/email", summary="Enviar minha fatura por e-mail")
-def enviar_fatura(user: Atleta, mes: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$")] = None):
-    host = os.getenv("SMTP_HOST")
-    if not host:
-        raise HTTPException(503, detail={"code": "EMAIL_DISABLED",
-                                         "message": "O envio de e-mail não está configurado neste servidor."})
-    cliente = _dados_cliente(user["id"])
-    fatura = montar_fatura(UUID(user["id"]), mes)
-    remetente = os.getenv("SMTP_REMETENTE") or os.getenv("SMTP_USUARIO")
-    mensagem = EmailMessage()
-    mensagem["Subject"] = f"WellFlix · fatura de consumo {fatura['mes']} ({_reais(fatura['valor_centavos'])})"
-    mensagem["From"] = remetente
-    mensagem["To"] = cliente["email"]
-    texto = (f"Olá, {cliente['nome_completo']}!\n\nSua fatura de consumo de {fatura['mes']}: "
-             f"{_reais(fatura['valor_centavos'])} (vencimento {fatura['boleto']['vencimento']}).\n\n"
+AVISO_ACADEMICO = ("NÃO PAGUE: esta fatura é apenas uma demonstração do WellFlix, um trabalho acadêmico da "
+                   "disciplina de LabSoft. O boleto e o Pix não são reais e nenhum valor é cobrado.")
+ASSUNTO_AVISO = "[NÃO PAGAR · trabalho acadêmico LabSoft]"
+
+
+def _email_fatura(cliente: dict, fatura: dict) -> dict:
+    """Assunto, texto e HTML do e-mail, sempre com o aviso de que não deve ser pago."""
+    nome = html.escape(cliente["nome_completo"])
+    valor = _reais(fatura["valor_centavos"])
+    assunto = f"{ASSUNTO_AVISO} WellFlix · fatura de consumo {fatura['mes']} ({valor})"
+    texto = (f"{AVISO_ACADEMICO}\n\n"
+             f"Olá, {cliente['nome_completo']}!\n\nFatura de consumo de {fatura['mes']}: "
+             f"{valor} (vencimento {fatura['boleto']['vencimento']}).\n\n"
              f"Boleto (linha digitável): {fatura['boleto']['linha_digitavel']}\n\n"
              f"Pix copia e cola: {fatura['pix']['copia_e_cola']}\n\n"
-             "Documento demonstrativo do projeto WellFlix: não realize pagamento.\n")
-    mensagem.set_content(texto)
-    mensagem.add_alternative(f"""<html><body style="font-family:Arial,sans-serif;color:#13201a">
+             f"{AVISO_ACADEMICO}\n")
+    aviso_html = (f'<div style="border:2px solid #b45309;background:#fef3c7;color:#78350f;padding:14px 16px;'
+                  f'border-radius:10px;font-size:15px;margin:0 0 18px"><strong>⚠️ {html.escape(AVISO_ACADEMICO)}</strong></div>')
+    corpo = f"""<html><body style="font-family:Arial,sans-serif;color:#13201a">
+{aviso_html}
 <h2 style="color:#15803d">WellFlix · fatura de consumo {fatura['mes']}</h2>
-<p>Olá, {cliente['nome_completo']}! Valor: <strong>{_reais(fatura['valor_centavos'])}</strong>,
-vencimento {fatura['boleto']['vencimento']}.</p>
-<h3>Boleto</h3><p style="font-family:monospace;font-size:15px">{fatura['boleto']['linha_digitavel']}</p>
-<h3>Pix</h3><p><img src="cid:qrpix" alt="QR code Pix" width="220" height="220"></p>
+<p>Olá, {nome}! Valor: <strong>{valor}</strong>, vencimento {fatura['boleto']['vencimento']}.</p>
+<h3>Boleto (demonstrativo)</h3><p style="font-family:monospace;font-size:15px">{fatura['boleto']['linha_digitavel']}</p>
+<h3>Pix (demonstrativo)</h3><p>{{qr}}</p>
 <p style="font-family:monospace;font-size:12px;word-break:break-all">{fatura['pix']['copia_e_cola']}</p>
-<p style="color:#5f6d67;font-size:12px">Documento demonstrativo do projeto WellFlix: não realize pagamento.</p>
-</body></html>""", subtype="html")
+{aviso_html}
+</body></html>"""
+    return {"assunto": assunto, "texto": texto, "html": corpo}
+
+
+def _enviar_brevo(chave: str, cliente: dict, fatura: dict, conteudo: dict):
+    remetente = os.getenv("EMAIL_REMETENTE") or os.getenv("SMTP_REMETENTE")
+    if not remetente:
+        raise HTTPException(503, detail={"code": "EMAIL_DISABLED",
+                                         "message": "Falta EMAIL_REMETENTE para enviar o e-mail."})
+    resposta = httpx.post("https://api.brevo.com/v3/smtp/email", timeout=20, headers={"api-key": chave}, json={
+        "sender": {"name": "WellFlix (trabalho acadêmico)", "email": remetente},
+        "to": [{"email": cliente["email"], "name": cliente["nome_completo"]}],
+        "subject": conteudo["assunto"],
+        "textContent": conteudo["texto"],
+        "htmlContent": conteudo["html"].replace("{qr}", "QR code do Pix em anexo (qrcode-pix-demonstrativo.png)."),
+        "attachment": [{"name": "qrcode-pix-demonstrativo.png",
+                        "content": base64.b64encode(fatura["pix"]["_qr_png"]).decode()}],
+    })
+    if resposta.status_code >= 300:
+        raise HTTPException(502, detail={"code": "EMAIL_FAILED", "message": "Não foi possível enviar o e-mail agora."})
+
+
+def _enviar_smtp(host: str, cliente: dict, fatura: dict, conteudo: dict):
+    mensagem = EmailMessage()
+    mensagem["Subject"] = conteudo["assunto"]
+    mensagem["From"] = os.getenv("SMTP_REMETENTE") or os.getenv("SMTP_USUARIO")
+    mensagem["To"] = cliente["email"]
+    mensagem.set_content(conteudo["texto"])
+    mensagem.add_alternative(conteudo["html"].replace(
+        "{qr}", '<img src="cid:qrpix" alt="QR code Pix demonstrativo" width="220" height="220">'), subtype="html")
     mensagem.get_payload()[1].add_related(fatura["pix"]["_qr_png"], "image", "png", cid="<qrpix>")
     try:
         with smtplib.SMTP(host, int(os.getenv("SMTP_PORT", "587")), timeout=20) as smtp:
@@ -238,4 +274,19 @@ vencimento {fatura['boleto']['vencimento']}.</p>
             smtp.send_message(mensagem)
     except (smtplib.SMTPException, OSError):
         raise HTTPException(502, detail={"code": "EMAIL_FAILED", "message": "Não foi possível enviar o e-mail agora."})
+
+
+@router.post("/api/consumo/me/fatura/email", summary="Enviar minha fatura por e-mail (demonstrativa, não pagar)")
+def enviar_fatura(user: Atleta, mes: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$")] = None):
+    chave_brevo, host = os.getenv("BREVO_API_KEY"), os.getenv("SMTP_HOST")
+    if not chave_brevo and not host:
+        raise HTTPException(503, detail={"code": "EMAIL_DISABLED",
+                                         "message": "O envio de e-mail não está configurado neste servidor."})
+    cliente = _dados_cliente(user["id"])
+    fatura = montar_fatura(UUID(user["id"]), mes)
+    conteudo = _email_fatura(cliente, fatura)
+    if chave_brevo:
+        _enviar_brevo(chave_brevo, cliente, fatura, conteudo)
+    else:
+        _enviar_smtp(host, cliente, fatura, conteudo)
     return success({"enviado_para": cliente["email"], "mes": fatura["mes"]})

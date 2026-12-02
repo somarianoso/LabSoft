@@ -76,6 +76,7 @@ class FaturaTest(unittest.TestCase):
     def test_email_sem_smtp_responde_503(self):
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("SMTP_HOST", None)
+            os.environ.pop("BREVO_API_KEY", None)
             resposta = self.client.post("/api/consumo/me/fatura/email")
         self.assertEqual(resposta.status_code, 503)
         self.assertEqual(resposta.json()["error"]["code"], "EMAIL_DISABLED")
@@ -89,6 +90,23 @@ class FaturaTest(unittest.TestCase):
         self.assertEqual(resposta["enviado_para"], "bia@teste")
         self.assertEqual(enviada["To"], "bia@teste")
         self.assertIn("R$ 0,84", enviada["Subject"])
+        self.assertIn("NÃO PAGAR", enviada["Subject"])
+        self.assertIn("LabSoft", enviada.get_body(("plain",)).get_content())
+
+    def test_email_pela_brevo_avisa_que_nao_deve_ser_pago(self):
+        with patch.dict(os.environ, {"BREVO_API_KEY": "chave", "EMAIL_REMETENTE": "wellflix@teste"}), \
+                patch.object(cobranca, "_dados_cliente", return_value={"nome_completo": "Bia", "email": "bia@teste"}), \
+                patch.object(cobranca.httpx, "post") as post:
+            post.return_value.status_code = 201
+            resposta = self.client.post("/api/consumo/me/fatura/email?mes=2026-12").json()["data"]
+        corpo = post.call_args.kwargs["json"]
+        self.assertEqual(resposta["enviado_para"], "bia@teste")
+        self.assertEqual(post.call_args.kwargs["headers"], {"api-key": "chave"})
+        self.assertEqual(corpo["to"][0]["email"], "bia@teste")
+        self.assertTrue(corpo["subject"].startswith("[NÃO PAGAR · trabalho acadêmico LabSoft]"))
+        self.assertIn("NÃO PAGUE", corpo["htmlContent"])
+        self.assertIn("LabSoft", corpo["textContent"])
+        self.assertEqual(corpo["attachment"][0]["name"], "qrcode-pix-demonstrativo.png")
 
 
 @unittest.skipUnless(os.getenv("WELLFLIX_TEST_DATABASE_URL"), "Requer banco de teste PostgreSQL")
