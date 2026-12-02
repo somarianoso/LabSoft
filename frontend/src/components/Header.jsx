@@ -5,6 +5,7 @@ import {
   CirclePlay,
   ChevronDown,
   Menu,
+  Plus,
   Moon,
   Settings,
   Sun,
@@ -15,8 +16,23 @@ import {
 import { professionalImage } from "../services/wellflix.js";
 import { preferencesChangedEvent, readPreferences, savePreferences } from "../services/preferences.js";
 
-export default function Header({ page, role, go, switchRole, menu, setMenu, user, logout }) {
+export default function Header({ page, role, go, switchRole, activateRole, menu, setMenu, user, logout }) {
   const availableRoles = user?.roles || [];
+  const isModerator = availableRoles.includes("moderador");
+  const [activating, setActivating] = useState("");
+  const [activationError, setActivationError] = useState("");
+  const activate = async (nextRole) => {
+    if (activating) return;
+    setActivating(nextRole);
+    setActivationError("");
+    try {
+      await activateRole(nextRole);
+    } catch (error) {
+      setActivationError(error.message);
+    } finally {
+      setActivating("");
+    }
+  };
   const [theme, setTheme] = useState(() => readPreferences().tema);
   useEffect(() => {
     const sync = (event) => setTheme(event.detail.tema);
@@ -34,7 +50,12 @@ export default function Header({ page, role, go, switchRole, menu, setMenu, user
         : "Atleta";
   const navItems =
     role === "moderador"
-      ? [["moderador", "Painel Moderador"], ["consumo", "Consumo dos clientes"]]
+      ? [
+          ["home", "Início"],
+          ["explorar", "Explorar"],
+          ["moderador", "Painel Moderador"],
+          ["consumo", "Consumo dos clientes"],
+        ]
       : role === "profissional"
         ? [
             ["home", "Início"],
@@ -118,7 +139,7 @@ export default function Header({ page, role, go, switchRole, menu, setMenu, user
             <span className="user-chip-name">{firstName}</span>
           </button>
         )}
-        {availableRoles.length > 1 && <div className="role-switcher">
+        {(availableRoles.length > 1 || isModerator) && <div className="role-switcher">
           <button
             className={`role-trigger${role === "moderador" ? " moderator-trigger" : ""}`}
             aria-label="Selecionar tipo de usuário"
@@ -148,6 +169,17 @@ export default function Header({ page, role, go, switchRole, menu, setMenu, user
                 <ShieldCheck size={14} /> Moderador
               </button>
             )}
+            {isModerator && !availableRoles.includes("atleta") && (
+              <button disabled={Boolean(activating)} onClick={() => activate("atleta")}>
+                <Plus size={14} /> {activating === "atleta" ? "Ativando…" : "Ativar conta de atleta"}
+              </button>
+            )}
+            {isModerator && !availableRoles.includes("profissional") && (
+              <button disabled={Boolean(activating)} onClick={() => activate("profissional")}>
+                <Plus size={14} /> {activating === "profissional" ? "Ativando…" : "Ativar conta profissional"}
+              </button>
+            )}
+            {activationError && <small role="alert">{activationError}</small>}
           </div>
         </div>}
         <button

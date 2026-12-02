@@ -8,7 +8,7 @@ from psycopg.errors import UniqueViolation
 from backend.services.identidade.administracao import router as administracao_router
 from backend.services.identidade.cobranca import router as cobranca_router
 
-from backend.services.shared import eventos
+from backend.services.shared import clients, eventos
 from backend.services.shared.auth import current_user, issue_token, require_role
 from backend.services.shared.config import configure_app, success
 from backend.services.shared.database import connection_factory
@@ -62,6 +62,17 @@ class LoginRequest(BaseModel):
     email: str
     senha: str
     papel: str = "atleta"
+
+
+class ExtraRoleRequest(BaseModel):
+    papel: str
+
+    @field_validator("papel")
+    @classmethod
+    def only_client_roles(cls, value: str) -> str:
+        if value not in {"atleta", "profissional"}:
+            raise ValueError("Escolha atleta ou profissional.")
+        return value
 
 
 class AthleteProfileRequest(BaseModel):
@@ -182,6 +193,69 @@ def get_my_user(user: Annotated[dict, Depends(current_user)]):
     if not profile:
         raise HTTPException(404, detail={"code": "USER_NOT_FOUND", "message": "Conta não encontrada."})
     return success(profile)
+
+
+@app.post(
+    "/api/usuarios/me/papeis",
+    summary="Moderador ativa conta de atleta ou profissional",
+    description=(
+        "Acrescenta o papel atleta ou profissional à conta do moderador autenticado, "
+        "sem criar outra conta. Devolve um token novo com todos os papéis; o papel ativo "
+        "continua o mesmo. Pode ser chamado de novo sem efeito colateral."
+    ),
+)
+def add_my_role(
+    body: ExtraRoleRequest,
+    user: Annotated[dict, Depends(require_role("moderador"))],
+    response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+    with connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO papeis_usuario (usuario_id, papel) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+            (user["id"], body.papel),
+        )
+        if body.papel == "atleta":
+            cur.execute("INSERT INTO atletas (usuario_id) VALUES (%s) ON CONFLICT DO NOTHING", (user["id"],))
+        cur.execute(
+            """
+            SELECT u.id, u.nome_completo, u.email,
+                   array_agg(p.papel ORDER BY p.papel) AS papeis
+            FROM usuarios u JOIN papeis_usuario p ON p.usuario_id = u.id
+            WHERE u.id = %s GROUP BY u.id
+            """,
+            (user["id"],),
+        )
+        account = cur.fetchone()
+    if not account:
+        raise HTTPException(404, detail={"code": "USER_NOT_FOUND", "message": "Conta não encontrada."})
+    roles = list(account["papeis"])
+    active = user["papel"] if user["papel"] in roles else "moderador"
+    token = issue_token(str(account["id"]), roles, active, account["nome_completo"])
+    if body.papel == "profissional":
+        # O perfil profissional mora no serviço de profissionais; cria um vazio
+        # para o Estúdio e o "Meu perfil" abrirem sem erro.
+        existing = clients.call(
+            "profissionais", "GET", "/api/profissionais/me",
+            caller=SERVICE, user_token=token, not_found_ok=True,
+        )
+        if existing is None:
+            clients.call(
+                "profissionais", "PUT", "/api/profissionais/me",
+                caller=SERVICE, user_token=token, json={}, forward_errors=True,
+            )
+    return success({
+        "access_token": token,
+        "token_type": "Bearer",
+        "expires_in": 900,
+        "usuario": {
+            "id": str(account["id"]),
+            "nome_completo": account["nome_completo"],
+            "email": account["email"],
+            "papel": active,
+            "papeis": roles,
+        },
+    })
 
 
 @app.get(

@@ -5,6 +5,7 @@ const athleteColumns = [
   ["Sua conta", [["perfil", "Meu perfil"], ["configuracoes", "Configurações"], ["login", "Entrar"], ["cadastro", "Criar conta"]]],
 ];
 const moderatorColumns = [
+  ["Plataforma", [["home", "Início"], ["explorar", "Explorar"]]],
   ["Moderação", [["moderador", "Painel Moderador"], ["consumo", "Consumo dos clientes"]]],
   ["Sua conta", [["configuracoes", "Configurações"]]],
 ];

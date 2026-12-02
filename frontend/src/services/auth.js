@@ -18,3 +18,11 @@ export function loginAthlete({ email, password, role = "atleta" }) {
     body: { email, senha: password, papel: role },
   });
 }
+
+export function addMyRole(role, token) {
+  return apiRequest("auth", "/api/usuarios/me/papeis", {
+    method: "POST",
+    token,
+    body: { papel: role },
+  });
+}

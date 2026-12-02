@@ -287,6 +287,16 @@
   background: var(--surface-2);
   color: var(--green);
 }
+.role-menu button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.role-menu small {
+  padding: 4px 9px;
+  color: var(--danger, #d64545);
+  font-size: 12px;
+  line-height: 1.4;
+}
 .moderator-page {
   width: min(1240px, calc(100% - 80px));
   margin: auto;

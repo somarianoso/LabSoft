@@ -5,6 +5,7 @@ import AssistantLauncher from "./components/AssistantLauncher.jsx";
 import MobileNav from "./components/MobileNav.jsx";
 import AppRoutes from "./routes/AppRoutes.jsx";
 import { sessionExpiredEvent } from "./services/api.js";
+import { addMyRole } from "./services/auth.js";
 import { defaultPlan } from "./data/plans.js";
 import { readPreferences } from "./services/preferences.js";
 import {
@@ -233,6 +234,23 @@ export default function App() {
       nextRole,
     );
   };
+  const activateRole = async (nextRole) => {
+    if (!user?.accessToken || !user.roles?.includes("moderador")) return;
+    const response = await addMyRole(nextRole, user.accessToken);
+    const session = {
+      accessToken: response.access_token,
+      role: response.usuario.papel,
+      user: {
+        id: response.usuario.id,
+        name: response.usuario.nome_completo,
+        email: response.usuario.email,
+        roles: response.usuario.papeis,
+      },
+    };
+    saveSession(session);
+    setAuthSession(session);
+    go(nextRole === "profissional" ? "estudio" : "home", undefined, nextRole);
+  };
   const logout = () => {
     clearSession();
     setAuthSession(null);
@@ -253,6 +271,7 @@ export default function App() {
         role={role}
         go={go}
         switchRole={switchRole}
+        activateRole={activateRole}
         menu={menu}
         setMenu={setMenu}
         user={user}
