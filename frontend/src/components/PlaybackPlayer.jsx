@@ -168,7 +168,7 @@ export default function PlaybackPlayer({ video, poster, token, resumeAt, onFirst
       <label htmlFor={`quality-${video.id}`}>Qualidade</label>
       <select id={`quality-${video.id}`} value={choice} onChange={changeQuality} data-testid="video-quality">
         <option value="auto">Automática ({current.label})</option>
-        {levels.map((level) => <option key={level.key} value={level.key}>{level.label}{level.key === "padrao" ? " (360p)" : ""}</option>)}
+        {levels.map((level) => <option key={level.key} value={level.key}>{level.label}{level.key === "padrao" ? " (original)" : ""}</option>)}
       </select>
       {levels.length === 1 && <small>Este vídeo só tem a qualidade padrão.</small>}
     </div>

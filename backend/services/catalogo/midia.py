@@ -1,4 +1,7 @@
+import os
 import re
+import threading
+from collections import OrderedDict
 from pathlib import PureWindowsPath
 from urllib.parse import quote
 
@@ -66,27 +69,76 @@ BLOCOS_POR_LOTE = 3
 QUALIDADES = ("240p", "360p", "480p", "720p", "1080p")
 
 
-def read_blocks(video_id, start, end, qualidade=None):
-    """Entrega os bytes em lotes de até 3 MB.
+class _CacheBlocos:
+    """Cache em memória (LRU) dos blocos de vídeo mais assistidos.
 
-    A conexão volta ao pool entre um lote e outro: um vídeo assistido por
-    vários minutos não prende uma conexão do banco o tempo todo.
+    Os blocos de um vídeo publicado não mudam, então podem ser reaproveitados
+    entre requisições. Limite em MIDIA_CACHE_MB (padrão 128 MB; 0 desliga).
     """
-    primeiro, ultimo = start // BLOCK_SIZE, end // BLOCK_SIZE
-    for lote in range(primeiro, ultimo + 1, BLOCOS_POR_LOTE):
-        fim_lote = min(lote + BLOCOS_POR_LOTE - 1, ultimo)
-        with connection() as conn:
-            if qualidade:
-                rows = conn.execute(
-                    "SELECT numero, conteudo FROM video_versao_blocos WHERE video_id = %s AND qualidade = %s "
-                    "AND numero BETWEEN %s AND %s ORDER BY numero", (video_id, qualidade, lote, fim_lote)).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT numero, conteudo FROM video_blocos WHERE video_id = %s AND numero BETWEEN %s AND %s ORDER BY numero",
-                    (video_id, lote, fim_lote)).fetchall()
-        for row in rows:
-            offset = row["numero"] * BLOCK_SIZE
-            yield row["conteudo"][max(0, start - offset):end - offset + 1]
+
+    def __init__(self, limite_bytes):
+        self.limite, self.total = limite_bytes, 0
+        self.itens: "OrderedDict[tuple, bytes]" = OrderedDict()
+        self.trava = threading.Lock()
+
+    def obter(self, chave):
+        with self.trava:
+            valor = self.itens.get(chave)
+            if valor is not None:
+                self.itens.move_to_end(chave)
+            return valor
+
+    def guardar(self, chave, valor):
+        if self.limite <= 0 or len(valor) > self.limite:
+            return
+        with self.trava:
+            if chave in self.itens:
+                return
+            self.itens[chave] = valor
+            self.total += len(valor)
+            while self.total > self.limite:
+                _, antigo = self.itens.popitem(last=False)
+                self.total -= len(antigo)
+
+
+cache_blocos = _CacheBlocos(int(os.getenv("MIDIA_CACHE_MB", "128")) * 1024 * 1024)
+
+
+def _buscar_blocos(video_id, qualidade, primeiro, ultimo):
+    with connection() as conn:
+        if qualidade:
+            rows = conn.execute(
+                "SELECT numero, conteudo FROM video_versao_blocos WHERE video_id = %s AND qualidade = %s "
+                "AND numero BETWEEN %s AND %s ORDER BY numero", (video_id, qualidade, primeiro, ultimo)).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT numero, conteudo FROM video_blocos WHERE video_id = %s AND numero BETWEEN %s AND %s ORDER BY numero",
+                (video_id, primeiro, ultimo)).fetchall()
+    return {row["numero"]: bytes(row["conteudo"]) for row in rows}
+
+
+def read_blocks(video_id, start, end, qualidade=None):
+    """Entrega os bytes pedidos, do cache ou do banco.
+
+    O primeiro lote tem 1 bloco (o vídeo começa logo); os seguintes, até 3.
+    A conexão volta ao pool entre um lote e outro.
+    """
+    numero, ultimo = start // BLOCK_SIZE, end // BLOCK_SIZE
+    tamanho_lote, lote = 1, {}
+    while numero <= ultimo:
+        bloco = lote.pop(numero, None) or cache_blocos.obter((str(video_id), qualidade or "", numero))
+        if bloco is None:
+            fim_lote = min(numero + tamanho_lote - 1, ultimo)
+            lote = _buscar_blocos(video_id, qualidade, numero, fim_lote)
+            for n, conteudo in lote.items():
+                cache_blocos.guardar((str(video_id), qualidade or "", n), conteudo)
+            tamanho_lote = BLOCOS_POR_LOTE
+            bloco = lote.pop(numero, None)
+            if bloco is None:
+                return
+        offset = numero * BLOCK_SIZE
+        yield bloco[max(0, start - offset):end - offset + 1]
+        numero += 1
 
 
 def media_response(video_id, range_header, *, preview=False, download=False, qualidade=None):

@@ -39,21 +39,42 @@ class MediaTest(TestCase):
             self.assertEqual(error.exception.headers["Content-Range"], "bytes */10")
 
     def test_range_crosses_database_blocks(self):
-        with patch.object(midia, "BLOCK_SIZE", 4), patch.object(midia, "connection") as connect:
+        with patch.object(midia, "BLOCK_SIZE", 4), patch.object(midia, "cache_blocos", midia._CacheBlocos(0)), \
+                patch.object(midia, "connection") as connect:
             conn = connect.return_value.__enter__.return_value
-            conn.execute.return_value.fetchall.return_value = [{"numero": 1, "conteudo": b"EFGH"}, {"numero": 2, "conteudo": b"IJKL"}]
+            blocos = {1: b"EFGH", 2: b"IJKL"}
+            conn.execute.side_effect = lambda sql, args: MagicMock(fetchall=lambda: [
+                {"numero": n, "conteudo": blocos[n]} for n in range(args[-2], args[-1] + 1)])
             self.assertEqual(b"".join(midia.read_blocks("id", 6, 9)), b"GHIJ")
-            self.assertEqual(conn.execute.call_args.args[1], ("id", 1, 2))
+            self.assertEqual(conn.execute.call_args_list[0].args[1], ("id", 1, 1))  # 1º lote: 1 bloco
+            self.assertEqual(conn.execute.call_args.args[1], ("id", 2, 2))
 
     def test_streaming_devolve_a_conexao_a_cada_lote(self):
         blocos = {n: bytes([65 + n]) * 4 for n in range(5)}
         with patch.object(midia, "BLOCK_SIZE", 4), patch.object(midia, "BLOCOS_POR_LOTE", 2), \
+                patch.object(midia, "cache_blocos", midia._CacheBlocos(0)), \
                 patch.object(midia, "connection") as connect:
             conn = connect.return_value.__enter__.return_value
             conn.execute.side_effect = lambda sql, args: MagicMock(fetchall=lambda: [
                 {"numero": n, "conteudo": blocos[n]} for n in range(args[-2], args[-1] + 1)])
             self.assertEqual(b"".join(midia.read_blocks("id", 0, 19)), b"".join(blocos.values()))
-            self.assertEqual(connect.call_count, 3)  # 5 blocos em lotes de 2
+            self.assertEqual(connect.call_count, 3)  # 1 bloco no primeiro lote, depois lotes de 2
+
+    def test_cache_evita_ir_ao_banco_de_novo(self):
+        with patch.object(midia, "BLOCK_SIZE", 4), patch.object(midia, "cache_blocos", midia._CacheBlocos(1024)), \
+                patch.object(midia, "connection") as connect:
+            conn = connect.return_value.__enter__.return_value
+            conn.execute.return_value.fetchall.return_value = [{"numero": 0, "conteudo": b"ABCD"}]
+            self.assertEqual(b"".join(midia.read_blocks("id", 0, 3)), b"ABCD")
+            self.assertEqual(b"".join(midia.read_blocks("id", 1, 2)), b"BC")
+            self.assertEqual(connect.call_count, 1)
+
+    def test_cache_respeita_o_limite(self):
+        cache = midia._CacheBlocos(8)
+        for n in range(3):
+            cache.guardar(("v", "", n), b"1234")
+        self.assertIsNone(cache.obter(("v", "", 0)))
+        self.assertEqual(cache.obter(("v", "", 2)), b"1234")
 
     def test_upload_and_visibility_routes(self):
         client = TestClient(main.app)
