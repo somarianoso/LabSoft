@@ -20,6 +20,7 @@ async function loadAccess(token) {
       && (plan.categoryLimit === null || plan.categoryLimit > (limit ?? 0)))
     .sort((a, b) => a.preco_mensal_centavos - b.preco_mensal_centavos)[0] || null;
   return {
+    planName: active.nome_plano,
     categories: allCategories ? null : (active.categorias || []).map((category) => category.nome),
     upgrade: upgrade && {
       plan: upgrade,
@@ -31,8 +32,8 @@ async function loadAccess(token) {
 }
 
 /**
- * Devolve `{ access, includes }`. `includes(categoria)` é true/false para um atleta
- * com assinatura ativa e null quando não há o que mostrar (visitante, sem plano).
+ * `includes` aceita uma categoria ou uma lista de categorias. Retorna null quando
+ * não há assinatura para consultar (visitante, atleta sem plano ou carregando).
  */
 export function usePlanAccess() {
   const session = readSession();
@@ -54,7 +55,8 @@ export function usePlanAccess() {
   const includes = (categories) => {
     if (!access) return null;
     if (access.categories === null) return true;
-    return categories.some((category) => access.categories.includes(category));
+    const names = Array.isArray(categories) ? categories : [categories];
+    return names.some((category) => access.categories.includes(category));
   };
   return { access, includes };
 }
