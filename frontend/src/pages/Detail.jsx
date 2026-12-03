@@ -47,6 +47,8 @@ export default function Detail({
   const [showTrailDialog, setShowTrailDialog] = useState(false);
   const [newTrailName, setNewTrailName] = useState("");
   const [trailNotice, setTrailNotice] = useState("");
+  const [trailError, setTrailError] = useState("");
+  const [trailBusy, setTrailBusy] = useState(false);
   const [comments, setComments] = useState([]);
   const [myBackendRating, setMyBackendRating] = useState(undefined);
   const [ratingSummary, setRatingSummary] = useState(null);
@@ -127,32 +129,38 @@ export default function Detail({
     } catch (error) { setActionError(error.message); }
   };
 
-  const submitNewTrail = (event) => {
+  const submitNewTrail = async (event) => {
     event.preventDefault();
     const name = newTrailName.trim();
-    if (!name) return;
+    if (!name || trailBusy) return;
 
-    createCustomTrail(name, selectedVideo)
-      .then(() => {
-        setTrailNotice(`"${name}" criada com este vídeo.`);
-        setNewTrailName("");
-        setShowTrailDialog(false);
-      })
-      .catch((error) => setActionError(error.message));
+    setTrailBusy(true);
+    setTrailError("");
+    try {
+      await createCustomTrail(name, selectedVideo);
+      setTrailNotice(`"${name}" criada com este vídeo.`);
+      setNewTrailName("");
+      setShowTrailDialog(false);
+    } catch (error) {
+      setTrailError(error.message);
+    } finally {
+      setTrailBusy(false);
+    }
   };
 
-  const addVideoToTrail = (trail) => {
-    if (trail.videos.some((savedVideo) => savedVideo.id === selectedVideo.id)) {
-      setTrailNotice(`Este vídeo já está na trilha "${trail.name}".`);
-      return;
+  const addVideoToTrail = async (trail) => {
+    if (trailBusy) return;
+    setTrailBusy(true);
+    setTrailError("");
+    try {
+      await addVideoToCustomTrail(trail.id, selectedVideo);
+      setTrailNotice(`Vídeo adicionado à trilha "${trail.name}".`);
+      setShowTrailDialog(false);
+    } catch (error) {
+      setTrailError(error.message);
+    } finally {
+      setTrailBusy(false);
     }
-
-    addVideoToCustomTrail(trail.id, selectedVideo)
-      .then(() => {
-        setTrailNotice(`Vídeo adicionado à trilha "${trail.name}".`);
-        setShowTrailDialog(false);
-      })
-      .catch((error) => setActionError(error.message));
   };
 
   const chooseRating = async (liked) => {
@@ -241,6 +249,7 @@ export default function Detail({
               type="button"
               onClick={() => {
                 setTrailNotice("");
+                setTrailError("");
                 setShowTrailDialog(true);
               }}
             >
@@ -325,7 +334,7 @@ export default function Detail({
         <div
           className="trail-dialog-backdrop"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
+            if (!trailBusy && event.target === event.currentTarget) {
               setShowTrailDialog(false);
             }
           }}
@@ -345,6 +354,7 @@ export default function Detail({
                 className="trail-dialog-close"
                 type="button"
                 aria-label="Fechar"
+                disabled={trailBusy}
                 onClick={() => setShowTrailDialog(false)}
               >
                 <X size={18} />
@@ -361,7 +371,7 @@ export default function Detail({
                     <button
                       key={trail.id}
                       type="button"
-                      disabled={alreadyAdded}
+                      disabled={alreadyAdded || trailBusy}
                       onClick={() => addVideoToTrail(trail)}
                     >
                       <span>
@@ -382,6 +392,7 @@ export default function Detail({
               </p>
             )}
             <form className="trail-create-form" onSubmit={submitNewTrail}>
+              {trailError && <p role="alert">{trailError}</p>}
               <label htmlFor="new-trail-name">Criar uma nova trilha</label>
               <input
                 id="new-trail-name"
@@ -389,11 +400,12 @@ export default function Detail({
                 onChange={(event) => setNewTrailName(event.target.value)}
                 placeholder="Ex.: Treinos da semana"
                 maxLength={60}
+                disabled={trailBusy}
                 required
               />
-              <button className="green" type="submit">
+              <button className="green" type="submit" disabled={trailBusy}>
                 <Plus size={15} />
-                Criar trilha
+                {trailBusy ? "Salvando…" : "Criar trilha"}
               </button>
             </form>
           </section>

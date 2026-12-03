@@ -74,3 +74,18 @@ test("remoções usam DELETE autenticado e propagam falhas da API", async () => 
   globalThis.fetch = async () => ({ ok: false, json: async () => ({ error: { message: "Trilha não encontrada." } }) });
   await assert.rejects(services.deleteTrail("trail-1", "test-token"), /Trilha não encontrada/);
 });
+
+test("cria a trilha com o primeiro vídeo em uma só requisição", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, ...options });
+    return { ok: true, json: async () => ({ data: { id: "trilha-1", nome: "Mobilidade", video_id: "video-1" } }) };
+  };
+  const video = { id: "video-1" };
+  const trail = await services.createTrail("Mobilidade", video, "token");
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.endsWith("/api/trilhas"));
+  assert.equal(calls[0].method, "POST");
+  assert.deepEqual(JSON.parse(calls[0].body), { nome: "Mobilidade", privacidade: "privada", video_id: "video-1" });
+  assert.deepEqual(trail.videos, [video]);
+});

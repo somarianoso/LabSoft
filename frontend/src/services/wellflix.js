@@ -284,19 +284,15 @@ export async function getMyTrails(token) {
 }
 
 export async function createTrail(name, video, token) {
+  const id = videoId(video);
   const trail = await apiRequest("account", "/api/trilhas", {
     method: "POST",
-    body: { nome: name, privacidade: "privada" },
+    body: { nome: name, privacidade: "privada", video_id: id || undefined },
     token,
   });
-  if (videoId(video)) {
-    await apiRequest("account", `/api/trilhas/${trail.id}/videos`, {
-      method: "POST",
-      body: { video_id: videoId(video) },
-      token,
-    });
-  }
-  return { ...trail, name: trail.nome, videos: video ? [video] : [] };
+  // O frontend e a Conta podem terminar o deploy em momentos diferentes.
+  if (id && !trail.video_id) await addTrailVideo(trail.id, video, token);
+  return { ...trail, name: trail.nome, videos: id ? [video] : [] };
 }
 
 export function addTrailVideo(trailId, video, token) {

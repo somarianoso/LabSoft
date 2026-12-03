@@ -75,7 +75,7 @@ O modelo completo, as evidências de execução e a verificação do Render est�
 - **`videos.profissional_id`** é uma referência lógica ao perfil profissional, validada pela réplica `profissionais_replica` ao enviar o vídeo.
 - **`revisoes_video.moderador_id`** é obrigatório e referencia `moderadores`, que fica no serviço de profissionais e moderação, junto com quem modera.
 - **`CATEGORIAS` é do catálogo.** Conta e profissionais guardam só o id, a assinatura guarda também uma cópia do nome (`categoria_nome`) para o histórico, e os dois serviços recebem as categorias pela réplica.
-- **Trilhas só aceitam vídeos publicados.** É conferido na réplica `videos_replica`. Como vídeos publicados não podem ser excluídos, nenhuma trilha fica apontando para um vídeo apagado, e não é preciso FK entre os bancos.
+- **Trilhas só aceitam vídeos publicados.** A Conta consulta o Catálogo em `GET /internal/videos/{video_id}` ao incluir um vídeo, pois a réplica pode estar atrasada. Ao criar uma trilha com seu primeiro vídeo, a Conta grava ambos na mesma transação. Como vídeos publicados não podem ser excluídos, não é preciso FK entre os bancos.
 
 ## Como rodar
 

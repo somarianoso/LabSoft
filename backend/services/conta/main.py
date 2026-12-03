@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
 from psycopg.errors import UniqueViolation
 
-from backend.services.shared import eventos
+from backend.services.shared import clients, eventos
 from backend.services.shared.auth import require_role, require_service
 from backend.services.shared.config import configure_app, success
 from backend.services.shared.database import connection_factory
@@ -55,6 +55,7 @@ class SubscriptionRequest(BaseModel):
 class TrailRequest(BaseModel):
     nome: str = Field(min_length=1, max_length=120)
     privacidade: str = "privada"
+    video_id: UUID | None = None
 
     @field_validator("nome")
     @classmethod
@@ -235,13 +236,26 @@ def list_trails(user: Athlete):
     return success(rows)
 
 
+def require_published_video(video_id: UUID) -> None:
+    # A decisão de incluir o vídeo usa o estado atual do catálogo. A réplica de
+    # eventos pode estar atrasada, especialmente para vídeos já publicados.
+    video = clients.call("catalogo", "GET", f"/internal/videos/{video_id}", caller=SERVICE, not_found_ok=True)
+    if not video or video["situacao"] != "publicado":
+        raise HTTPException(409, detail={"code": "VIDEO_NOT_AVAILABLE", "message": "Apenas vídeos publicados podem entrar em uma trilha."})
+
+
 @app.post("/api/trilhas", status_code=status.HTTP_201_CREATED)
 def create_trail(body: TrailRequest, user: Athlete):
     if body.privacidade not in {"privada", "publica"}:
         raise HTTPException(422, detail={"code": "INVALID_PRIVACY", "message": "Escolha se a trilha é privada ou pública."})
+    if body.video_id is not None:
+        require_published_video(body.video_id)
     with connection() as conn, conn.cursor() as cur:
         cur.execute("INSERT INTO trilhas (atleta_id, nome, privacidade) VALUES (%s, %s, %s) RETURNING id, nome, privacidade, data_criacao, data_atualizacao", (user["id"], body.nome.strip(), body.privacidade))
         row = cur.fetchone()
+        if body.video_id is not None:
+            cur.execute("INSERT INTO videos_trilha (trilha_id, video_id, ordem) VALUES (%s, %s, 1)", (row["id"], body.video_id))
+            row["video_id"] = body.video_id
     return success(row)
 
 
@@ -296,10 +310,7 @@ def add_trail_video(trail_id: UUID, body: dict, user: Athlete):
         cur.execute("SELECT id FROM trilhas WHERE id = %s AND atleta_id = %s FOR UPDATE", (trail_id, user["id"]))
         if not cur.fetchone():
             raise HTTPException(404, detail={"code": "TRAIL_NOT_FOUND", "message": "Trilha não encontrada."})
-        # Só vídeos publicados entram em trilhas (réplica do tópico wellflix.catalogo.videos).
-        cur.execute("SELECT 1 FROM videos_replica WHERE id = %s AND situacao = 'publicado'", (video_id,))
-        if not cur.fetchone():
-            raise HTTPException(409, detail={"code": "VIDEO_NOT_AVAILABLE", "message": "Vídeo inexistente, não publicado ou já presente na trilha."})
+        require_published_video(video_id)
         cur.execute("SELECT COALESCE(max(ordem), 0) + 1 AS next_order FROM videos_trilha WHERE trilha_id = %s", (trail_id,))
         order = cur.fetchone()["next_order"]
         try:
