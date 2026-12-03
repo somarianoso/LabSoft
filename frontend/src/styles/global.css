@@ -2129,21 +2129,28 @@ textarea:focus-visible {
   grid-template-columns: 1fr 1fr;
 }
 .signup-art {
+  background-image:
+    linear-gradient(180deg, rgba(5, 8, 7, 0.72) 90px, transparent 210px),
+    linear-gradient(0deg, rgba(5, 8, 7, 0.76) 220px, transparent 340px),
+    var(--signup-image);
   background-size: cover;
   background-position: center;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   padding: 35px;
-  background-color: #111;
+  background-color: #050807;
+  color: #fff;
 }
 .signup-art h1 {
   font-size: 30px;
-  font-weight: 400;
+  font-weight: 700;
+  line-height: 1.22;
+  margin: 0 0 12px;
 }
 .signup-art span {
-  color: var(--green);
-  font-size: 13px;
+  color: var(--accent);
+  font-size: 14px;
 }
 .signup-form {
   align-self: center;
@@ -2170,20 +2177,29 @@ textarea:focus-visible {
 .tabs .selected {
   background: var(--surface-2);
   border-radius: 6px;
+  color: var(--text);
+  font-weight: 700;
 }
 .signup-form h2 {
   font-size: 20px;
-  font-weight: 400;
+  font-weight: 700;
   margin: 22px 0 5px;
 }
 .signup-form p {
-  font-size: 12px;
-  color: var(--muted);
+  font-size: 14px;
+  color: var(--text-2);
+}
+.signup-form .feedback--error {
+  color: var(--danger);
+}
+.signup-form .feedback--success {
+  color: var(--green);
 }
 .signup-form label {
   display: grid;
   gap: 7px;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 600;
   margin: 15px 0;
 }
 .signup-form input {
@@ -2192,6 +2208,10 @@ textarea:focus-visible {
   border-radius: 8px;
   padding: 10px;
   color: var(--text);
+}
+.signup-form input::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 .creator-check {
   display: flex !important;

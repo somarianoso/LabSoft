@@ -96,7 +96,7 @@ export default function Signup({ mode = "signup", go, onSuccess }) {
     <main className="signup">
       <div
         className="signup-art"
-        style={{ backgroundImage: `url(${img.athlete})` }}
+        style={{ "--signup-image": `url(${img.athlete})` }}
       >
         <button className="logo">◉ WellFlix</button>
         <div>
