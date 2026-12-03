@@ -2277,6 +2277,12 @@ footer span {
   color: var(--muted);
 }
 @media (max-width: 850px) {
+  .creator-page {
+    width: calc(100% - 40px);
+  }
+  .creator-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .header {
     padding: 0 20px;
   }
@@ -2356,6 +2362,18 @@ footer span {
   }
 }
 @media (max-width: 500px) {
+  .creator-hero,
+  .upload-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .creator-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .upload-panel {
+    padding: 18px;
+  }
   .hero-copy h1 {
     font-size: 35px;
   }
@@ -3279,10 +3297,13 @@ footer span {
 }
 .admin-filters label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: .4rem;
   min-width: 0;
+  max-width: 100%;
 }
 .admin-filters input, .admin-filters select {
+  min-width: 0;
   max-width: min(100%, 34rem);
   padding: .65rem;
   background: var(--surface);
@@ -5227,6 +5248,9 @@ select:focus,
   }
   .upsell {
     flex-wrap: wrap;
+  }
+  .upsell > div {
+    flex-basis: calc(100% - 64px);
   }
 }
 
