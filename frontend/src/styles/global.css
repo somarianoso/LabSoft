@@ -523,7 +523,7 @@
 .moderator-page + footer {
   margin-top: 0;
 }
-/* Tema claro (opcional, botão ☀/☾). Todas as cores das telas vêm destas variáveis. */
+/* Paleta do tema claro, disponível no cabeçalho e em Configurações. */
 :root {
   font-family: "DM Sans", sans-serif;
   color: var(--text);
@@ -542,7 +542,7 @@
   --text: #13201a;
   --text-2: #3a4a43;
   --muted: #5f6d67;
-  --subtle: #8a9690;
+  --subtle: #65726c;
   --green: #15803d;
   --green-hover: #116632;
   --on-green: #ffffff;
@@ -553,7 +553,8 @@
   --blue-soft: #e8effd;
   --danger: #c62828;
   --danger-soft: #fdeeee;
-  --star: #d97706;
+  --star: #a85b06;
+  --warning: #92400e;
   --dot-1: #e5bd5d;
   --dot-2: #6f91b5;
   --overlay: rgba(255, 255, 255, 0.92);
@@ -577,6 +578,8 @@ html[data-tema="escuro"],
   --surface-alt: #080d0b;
   --surface-2: #131c18;
   --surface-3: #1b2722;
+  --panel: var(--surface);
+  --panel-2: var(--surface-2);
   --line: #1a2621;
   --line-strong: #2a3b33;
   --text: #f3f7f4;
@@ -594,6 +597,7 @@ html[data-tema="escuro"],
   --danger: #ff5c60;
   --danger-soft: #2a1519;
   --star: #f6cd4a;
+  --warning: #f6cd4a;
   --overlay: rgba(6, 10, 8, 0.84);
   --backdrop: rgba(0, 0, 0, 0.7);
   --shadow: rgba(0, 0, 0, 0.55);
@@ -1609,7 +1613,8 @@ textarea:focus-visible {
   color: var(--muted);
 }
 .comment > b {
-  background: var(--blue);
+  background: var(--blue-text);
+  color: var(--surface);
   border-radius: 50%;
   width: 25px;
   height: 25px;
@@ -2363,10 +2368,6 @@ footer span {
   border-radius: 7px;
   margin-right: 6px;
 }
-.header-moderador .nav button.active {
-  color: var(--text);
-  font-weight: 600;
-}
 .header-moderador .role-trigger {
   padding: 4px 0 4px 8px;
   border: 0;
@@ -2479,8 +2480,8 @@ footer span {
   font-size: 11px;
 }
 .moderator-tabs button.active span {
-  background: var(--blue);
-  color: var(--on-green);
+  background: var(--blue-text);
+  color: var(--surface);
 }
 .moderator-tools {
   align-items: center;
@@ -3424,8 +3425,8 @@ footer span {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--green), #2fbf8f);
-  color: var(--on-green);
+  background: var(--brand-gradient);
+  color: var(--on-accent);
   font-size: 14px;
   font-weight: 700;
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--shadow);
@@ -3903,7 +3904,6 @@ html[data-movimento="reduzido"] .video-card:hover .video-image img {
   --accent: #70f04e;
   --accent-hover: #86f76a;
   --on-accent: #071006;
-  --ink: #13201a;
 }
 .hero-band,
 .trust,
@@ -3949,12 +3949,8 @@ html[data-movimento="reduzido"] .video-card:hover .video-image img {
   color: var(--on-accent);
 }
 .nav button.active {
-  background: var(--ink);
-  color: var(--accent);
-}
-html[data-tema="escuro"] .nav button.active {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--green-soft);
+  color: var(--green-hover);
 }
 .play {
   background: var(--accent);
@@ -3974,9 +3970,9 @@ html[data-tema="escuro"] .nav button.active {
   background: var(--green-soft);
 }
 .category.selected {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: #fff;
+  background: var(--green-soft);
+  border-color: var(--green);
+  color: var(--green-hover);
 }
 .category.selected svg {
   color: var(--on-accent);
@@ -4039,12 +4035,8 @@ html[data-tema="escuro"] .category.selected {
   background: var(--on-accent);
 }
 .segmented button.selected {
-  background: var(--ink);
-  color: var(--accent);
-}
-html[data-tema="escuro"] .segmented button.selected {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--green-soft);
+  color: var(--green-hover);
 }
 @media (max-width: 850px) {
   .settings-grid {
@@ -4227,13 +4219,13 @@ html[data-tema="escuro"] .segmented button.selected {
   color: var(--green);
 }
 .category-chip:hover {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: #fff;
+  background: var(--green-soft);
+  border-color: var(--green);
+  color: var(--green-hover);
   transform: translateY(-2px);
 }
 .category-chip:hover svg {
-  color: var(--accent);
+  color: currentColor;
 }
 html[data-tema="escuro"] .category-chip:hover {
   background: var(--accent);
@@ -4829,9 +4821,9 @@ button.smart-chip:hover {
   gap: 12px;
   padding: 16px 18px;
   background:
-    radial-gradient(300px 120px at 100% 0%, rgba(112, 240, 78, 0.22), transparent 70%),
-    #08100c;
-  color: #f3f7f4;
+    radial-gradient(300px 120px at 100% 0%, var(--glow-1), transparent 70%),
+    var(--surface-alt);
+  color: var(--text);
   border-bottom: 1px solid var(--line);
 }
 .assistant-panel header div {
@@ -4845,7 +4837,7 @@ button.smart-chip:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #70f04e;
+  color: var(--green);
   font-size: 12px;
 }
 .assistant-avatar {
@@ -5138,7 +5130,7 @@ select:focus,
   height: 40px;
   border-radius: 12px;
   background: rgba(246, 205, 74, 0.14);
-  color: #f6cd4a;
+  color: var(--warning);
   flex: 0 0 auto;
 }
 
@@ -5259,7 +5251,7 @@ select:focus,
 
 .invoice-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
 .invoice-head label { display: grid; gap: 6px; font-weight: 600; }
-.invoice-badge { padding: 6px 12px; border-radius: 999px; background: rgba(246, 205, 74, 0.14); color: #f6cd4a; font-size: 12px; font-weight: 700; }
+.invoice-badge { padding: 6px 12px; border-radius: 999px; background: rgba(246, 205, 74, 0.14); color: var(--warning); font-size: 12px; font-weight: 700; }
 .invoice-total { display: flex; align-items: center; gap: 14px; margin: 18px 0 10px; padding: 18px; border-radius: 16px;
   background: radial-gradient(400px 160px at 100% 0%, rgba(112, 240, 78, 0.16), transparent 70%), var(--surface-2); }
 .invoice-total svg { color: var(--green); }
@@ -5311,5 +5303,4 @@ select:focus,
 }
 .invoice-warning { margin: 12px 0 0; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(246, 205, 74, 0.5);
   background: rgba(246, 205, 74, 0.1); color: var(--text); font-size: 14px; line-height: 1.5; }
-.invoice-warning strong { color: #f6cd4a; }
-html[data-tema="claro"] .invoice-warning strong { color: #92400e; }
+.invoice-warning strong { color: var(--warning); }
