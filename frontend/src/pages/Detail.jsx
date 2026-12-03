@@ -204,7 +204,7 @@ export default function Detail({
           <button
             className="dark-button"
             type="button"
-            onClick={() => go("profissionais")}
+            onClick={() => go("profissionais", { id: selectedVideo.professionalId })}
           >
             Ver perfil
           </button>

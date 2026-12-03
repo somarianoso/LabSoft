@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, Search, ShieldCheck, Sparkles, Star, X } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Search, ShieldCheck, Sparkles, Star, X } from "lucide-react";
 import ExploreFilters from "../components/ExploreFilters.jsx";
 import VideoCard from "../components/VideoCard.jsx";
+import { professionalProfilePath } from "../routes/professionalProfile.js";
 import { getCategories, getProfessionals, getVideos } from "../services/wellflix.js";
 import { describeSearch, hasSmartFilters, matchesVideo, parseSearch } from "../services/assistant.js";
 
@@ -13,12 +14,13 @@ export default function Explore({
   initialType = "videos",
   initialQuery = "",
 }) {
-  const [query, setQuery] = useState(initialQuery);
-  const [searchType, setSearchType] = useState(initialType);
+  const savedSearch = globalThis.history?.state?.professionalSearch;
+  const [query, setQuery] = useState(savedSearch?.query ?? initialQuery);
+  const [searchType, setSearchType] = useState(savedSearch ? "professionals" : initialType);
   const [selectedCategories, setSelectedCategories] = useState(() =>
-    initialCategory === "Todos" ? new Set() : new Set([initialCategory]),
+    new Set(savedSearch?.categories ?? (initialCategory === "Todos" ? [] : [initialCategory])),
   );
-  const [selectedRatings, setSelectedRatings] = useState(() => new Set());
+  const [selectedRatings, setSelectedRatings] = useState(() => new Set(savedSearch?.ratings));
   const [videos, setVideos] = useState([]);
   const [professionals, setProfessionals] = useState([]);
   const [videoCategories, setVideoCategories] = useState([]);
@@ -106,6 +108,15 @@ export default function Explore({
     setSelectedRatings(new Set());
     setQuery("");
   };
+  const openProfessional = (event, id) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    window.history.replaceState({
+      ...window.history.state,
+      professionalSearch: { query, categories: [...selectedCategories], ratings: [...selectedRatings] },
+    }, "");
+    go("profissionais", { id });
+  };
 
   return (
     <main className="wrap page">
@@ -187,8 +198,14 @@ export default function Explore({
           ) : (
             <div className="professional-grid" data-testid="professional-results">
               {results.map((professional) => (
-                <article className="professional-card" key={professional.name}>
-                  <img src={professional.image} alt={professional.name} />
+                <a
+                  className="professional-card"
+                  href={professionalProfilePath(professional.id)}
+                  aria-label={`Ver perfil de ${professional.name}`}
+                  onClick={(event) => openProfessional(event, professional.id)}
+                  key={professional.id}
+                >
+                  <img src={professional.image} alt="" />
                   <div className="professional-card-content">
                     <h2>
                       {professional.name} <ShieldCheck size={14} />
@@ -200,11 +217,14 @@ export default function Explore({
                         <span key={category}>{category}</span>
                       ))}
                     </div>
-                    <span className="professional-rating">
-                      <Star size={12} fill="currentColor" /> {(professional.rating ?? 0).toFixed(1)}
-                    </span>
+                    <div className="professional-card-footer">
+                      <span className="professional-rating">
+                        <Star size={12} fill="currentColor" /> {(professional.rating ?? 0).toFixed(1)}
+                      </span>
+                      <span className="professional-profile-link">Ver perfil <ArrowUpRight size={13} aria-hidden="true" /></span>
+                    </div>
                   </div>
-                </article>
+                </a>
               ))}
             </div>
           )}

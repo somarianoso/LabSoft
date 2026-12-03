@@ -16,7 +16,6 @@ const routes = {
   home: Home,
   explorar: Explore,
   planos: Plans,
-  profissionais: Professional,
   estudio: CreatorStudio,
   trilhas: Trails,
   detalhe: Detail,
@@ -27,7 +26,6 @@ const routesWithNavigation = new Set([
   "home",
   "explorar",
   "planos",
-  "profissionais",
   "trilhas",
   "detalhe",
   "moderador",
@@ -40,6 +38,7 @@ export default function AppRoutes({
   login,
   user,
   selectedVideo,
+  professionalId,
   exploreCategory,
   exploreType,
   exploreQuery,
@@ -65,6 +64,15 @@ export default function AppRoutes({
   }
   if (page === "configuracoes") {
     return <Settings user={user} go={go} />;
+  }
+  if (page === "profissionais") {
+    return <Professional
+      key={[professionalId, role, user?.id].join(":")}
+      professionalId={professionalId}
+      isOwnProfile={!professionalId && role === "profissional"}
+      user={user}
+      go={go}
+    />;
   }
   if (page === "consumo") {
     if (!user?.roles?.includes("moderador")) {
@@ -112,9 +120,6 @@ export default function AppRoutes({
       {...(page === "home" && role === "atleta" ? { user } : {})}
       {...(routesWithNavigation.has(page) ? { go } : {})}
       {...(page === "trilhas" ? { user, customTrails, trailsLoading, trailsError, deleteCustomTrail, removeVideoFromCustomTrail } : {})}
-      {...(page === "profissionais"
-        ? { isOwnProfile: role === "profissional", user }
-        : {})}
       {...(page === "estudio" || page === "moderador" ? { user } : {})}
       {...(page === "explorar"
         ? { initialCategory: exploreCategory, initialType: exploreType, initialQuery: exploreQuery }

@@ -4,6 +4,7 @@ import Footer from "./components/Footer.jsx";
 import AssistantLauncher from "./components/AssistantLauncher.jsx";
 import MobileNav from "./components/MobileNav.jsx";
 import AppRoutes from "./routes/AppRoutes.jsx";
+import { professionalIdFromPath, professionalProfilePath } from "./routes/professionalProfile.js";
 import { sessionExpiredEvent } from "./services/api.js";
 import { addMyRole } from "./services/auth.js";
 import { defaultPlan } from "./data/plans.js";
@@ -42,6 +43,7 @@ const pagesByPath = Object.fromEntries(
 
 function pageFromLocation() {
   if (window.location.pathname === "/administrador") return "consumo";
+  if (professionalIdFromPath(window.location.pathname)) return "profissionais";
   return pagesByPath[window.location.pathname] || "home";
 }
 
@@ -68,6 +70,7 @@ export default function App() {
   const [selectedVideo, setSelectedVideo] = useState(
     initialHistoryState.selectedVideo || null,
   );
+  const [professionalId, setProfessionalId] = useState(() => professionalIdFromPath(window.location.pathname));
   const [exploreCategory, setExploreCategory] = useState(
     initialHistoryState.exploreCategory || "Todos",
   );
@@ -92,6 +95,7 @@ export default function App() {
       setPage(restoredPage);
       setRole(roleForPage(restoredPage, state.role));
       setSelectedVideo(state.selectedVideo || null);
+      setProfessionalId(professionalIdFromPath(window.location.pathname));
       setExploreCategory(state.exploreCategory || "Todos");
       setExploreType(state.exploreType || "videos");
       setExploreQuery(state.exploreQuery || "");
@@ -100,7 +104,8 @@ export default function App() {
       window.scrollTo(0, 0);
     };
 
-    const path = `${pathsByPage[page] || pathsByPage.home}${
+    const basePath = professionalId ? professionalProfilePath(professionalId) : pathsByPage[page] || pathsByPage.home;
+    const path = `${basePath}${
       page === "trilhas" ? window.location.search : ""
     }`;
     window.history.replaceState(
@@ -152,6 +157,7 @@ export default function App() {
   }, [user?.accessToken, isAthlete]);
 
   const go = (next, payload, nextRole = role) => {
+    const nextProfessionalId = next === "profissionais" ? payload?.id || null : null;
     const navigationState = {
       page: next,
       role: nextRole,
@@ -170,10 +176,11 @@ export default function App() {
     window.history.pushState(
       navigationState,
       "",
-      pathsByPage[next] || pathsByPage.home,
+      nextProfessionalId ? professionalProfilePath(nextProfessionalId) : pathsByPage[next] || pathsByPage.home,
     );
     setRole(nextRole);
     setSelectedVideo(navigationState.selectedVideo);
+    setProfessionalId(nextProfessionalId);
     setExploreCategory(navigationState.exploreCategory);
     setExploreType(navigationState.exploreType);
     setExploreQuery(navigationState.exploreQuery);
@@ -268,6 +275,7 @@ export default function App() {
     <div className="site">
       <Header
         page={page}
+        professionalId={professionalId}
         role={role}
         go={go}
         switchRole={switchRole}
@@ -293,6 +301,7 @@ export default function App() {
         rateVideo={rateVideo}
         updateSessionName={updateSessionName}
         selectedVideo={selectedVideo}
+        professionalId={professionalId}
         exploreCategory={exploreCategory}
         exploreType={exploreType}
         exploreQuery={exploreQuery}

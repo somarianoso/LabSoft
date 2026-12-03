@@ -12,26 +12,30 @@ import {
   unfollowProfessional,
 } from "../services/wellflix.js";
 
-export default function Professional({ isOwnProfile = false, user, go }) {
+export default function Professional({ professionalId, isOwnProfile = false, user, go }) {
   const [profile, setProfile] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [isFollowing, setIsFollowing] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
-  const canFollow = Boolean(user?.accessToken && user?.roles?.includes("atleta"));
+  const canFollow = Boolean(!isOwnProfile && user?.accessToken && user?.roles?.includes("atleta"));
 
   useEffect(() => {
     let active = true;
     const loadProfile = async () => {
-      let summary;
-      if (isOwnProfile && user?.accessToken) summary = await getMyProfessional(user.accessToken);
-      else summary = (await getProfessionals())[0];
-      if (!summary?.id) throw new Error("Ainda não há profissionais cadastrados.");
-      const detailedProfile = await getProfessional(summary.id);
-      if (canFollow) {
+      let id = professionalId;
+      if (!id) {
+        const summary = isOwnProfile && user?.accessToken
+          ? await getMyProfessional(user.accessToken)
+          : (await getProfessionals())[0];
+        id = summary?.id;
+      }
+      if (!id) throw new Error("Ainda não há profissionais cadastrados.");
+      const detailedProfile = await getProfessional(id);
+      if (canFollow && id !== user.id) {
         try {
-          const followStatus = await getProfessionalFollowStatus(summary.id, user.accessToken);
+          const followStatus = await getProfessionalFollowStatus(id, user.accessToken);
           return { profile: detailedProfile, isFollowing: followStatus.seguindo };
         } catch (requestError) {
           if (active) setNotice(requestError.message);
@@ -47,7 +51,7 @@ export default function Professional({ isOwnProfile = false, user, go }) {
       .catch((requestError) => active && setError(requestError.message))
       .finally(() => active && setLoading(false));
     return () => { active = false; };
-  }, [isOwnProfile, user?.accessToken, canFollow]);
+  }, [professionalId, isOwnProfile, user?.id, user?.accessToken, canFollow]);
 
   const handleToggleFollow = async () => {
     if (!canFollow) {
@@ -80,7 +84,12 @@ export default function Professional({ isOwnProfile = false, user, go }) {
   };
 
   if (loading) return <main className="wrap page"><p role="status">Carregando perfil…</p></main>;
-  if (!profile) return <main className="wrap page"><p role="alert">{error}</p></main>;
+  if (!profile) return <main className="wrap page">
+    <p role="alert">{error}</p>
+    {professionalId && <button className="dark-button" type="button" onClick={() => go("explorar", { type: "professionals" })}>
+      Ver profissionais
+    </button>}
+  </main>;
 
   return (
     <main className="wrap page professional">
@@ -92,7 +101,7 @@ export default function Professional({ isOwnProfile = false, user, go }) {
           <span className="eyebrow">{profile.specialty}</span>
           <p>{profile.description}</p>
         </div>
-        {!isOwnProfile && <button className="green" type="button" onClick={handleToggleFollow} disabled={followBusy}>
+        {!isOwnProfile && profile.id !== user?.id && <button className="green" type="button" onClick={handleToggleFollow} disabled={followBusy}>
           {isFollowing ? "Deixar de seguir" : "Seguir profissional"} <ArrowUpRight size={13} />
         </button>}
       </div>

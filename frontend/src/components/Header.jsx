@@ -16,7 +16,7 @@ import {
 import { professionalImage } from "../services/wellflix.js";
 import { preferencesChangedEvent, readPreferences, savePreferences } from "../services/preferences.js";
 
-export default function Header({ page, role, go, switchRole, activateRole, menu, setMenu, user, logout }) {
+export default function Header({ page, professionalId, role, go, switchRole, activateRole, menu, setMenu, user, logout }) {
   const availableRoles = user?.roles || [];
   const isModerator = availableRoles.includes("moderador");
   const [activating, setActivating] = useState("");
@@ -104,7 +104,7 @@ export default function Header({ page, role, go, switchRole, activateRole, menu,
       <nav className={menu ? "nav open" : "nav"}>
         {navItems.map(([target, label]) => (
           <button
-            className={page === target ? "active" : ""}
+            className={page === target && (target !== "profissionais" || !professionalId) ? "active" : ""}
             onClick={() => go(target)}
             key={target}
           >
