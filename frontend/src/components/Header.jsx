@@ -160,7 +160,7 @@ export default function Header({ page, professionalId, role, go, switchRole, act
             ) : (
               <UserRound size={14} />
             )}
-            {role === "moderador" ? firstName : roleName}
+            <span className="role-trigger-label">{role === "moderador" ? firstName : roleName}</span>
             <ChevronDown size={13} />
           </button>
           <div className="role-menu">

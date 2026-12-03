@@ -2860,6 +2860,9 @@ footer span {
     gap: 5px;
     font-size: 12px;
   }
+  .header-moderador .role-trigger-label {
+    display: none;
+  }
   .header-moderador .moderator-trigger img {
     width: 25px;
     height: 25px;
