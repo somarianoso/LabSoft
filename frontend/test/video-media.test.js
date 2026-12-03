@@ -5,7 +5,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
-let server, services, VideoCard;
+let server, services, VideoCard, DownloadButton;
 before(async () => {
   server = await createServer({
     root: fileURLToPath(new URL("..", import.meta.url)),
@@ -13,6 +13,7 @@ before(async () => {
   });
   services = await server.ssrLoadModule("/src/services/wellflix.js");
   VideoCard = (await server.ssrLoadModule("/src/components/VideoCard.jsx")).default;
+  DownloadButton = (await server.ssrLoadModule("/src/components/DownloadButton.jsx")).default;
 });
 after(async () => { await server?.close(); });
 
@@ -51,6 +52,14 @@ test("player e download apontam para o Catálogo e preservam mídias legadas", (
     assert.equal(mapped.mediaUrl, legacy);
     assert.equal(mapped.downloadUrl, null);
   }
+});
+
+test("download de mídia do Catálogo usa botão em vez de navegar para a API", () => {
+  const id = "c1d9614e-8b38-4f26-9f4b-4944ea1b018d";
+  const video = services.mapVideo({ id, url_conteudo: '/api/videos/' + id + '/midia' });
+  const markup = renderToStaticMarkup(React.createElement(DownloadButton, { video }));
+  assert.match(markup, /<button[^>]+type="button"[^>]*>Baixar vídeo<\/button>/);
+  assert.doesNotMatch(markup, /<a\b|href=/);
 });
 
 test("prévia do upload usa credencial do moderador e entrega o arquivo ao player", async (t) => {

@@ -178,7 +178,7 @@ export default function Detail({
   const likedRatio = ratingSummary?.avaliacao_media ?? (selectedVideo.rating || 0) / 5;
   const poster = selectedVideo[3] || img.athlete;
   const fullVideo = playback?.url && !playback.motivo
-    ? { ...selectedVideo, mediaUrl: playback.url, downloadUrl: playback.download }
+    ? { ...selectedVideo, mediaUrl: playback.url }
     : null;
 
   return (
@@ -193,7 +193,7 @@ export default function Detail({
         {playbackError && <p role="alert">{playbackError}</p>}
         <span className="video-meta">{selectedVideo[1].toUpperCase()} · CONTEÚDO CERTIFICADO</span>
         <h1 data-testid="video-title">{selectedVideo[0]}</h1>
-        {fullVideo && <DownloadButton key={selectedVideo.id} video={fullVideo} />}
+        {fullVideo && <DownloadButton key={selectedVideo.id} video={selectedVideo} role={role} token={user?.accessToken} />}
         <p>{selectedVideo.description || "Conteúdo publicado por um profissional WellFlix."}</p>
         <div className="coach-line">
           <img src={professionalImage(selectedVideo.professionalId || selectedVideo.professional, selectedVideo.professional)} alt="" />
