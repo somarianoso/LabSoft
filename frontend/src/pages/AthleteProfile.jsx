@@ -1,10 +1,32 @@
 import { useEffect, useState } from "react";
 import { CircleCheck, CirclePlay } from "lucide-react";
-import { getMyAthleteProfile, getMyPlaybackHistory, updateMyAthleteName } from "../services/wellflix.js";
+import { getCurrentSubscription, getMyAthleteProfile, getMyPlaybackHistory, updateMyAthleteName } from "../services/wellflix.js";
 import Invoice from "../components/Invoice.jsx";
 import RatingHistory from "../components/RatingHistory.jsx";
 
 const dateFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" });
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+function CurrentPlan({ subscription, error, go }) {
+  if (error) return <p role="alert">{error}</p>;
+  if (subscription === undefined) return <p role="status">Consultando seu plano…</p>;
+  if (!subscription) return <>
+    <p>Você ainda não tem um plano.</p>
+    <button type="button" className="dark-button" onClick={() => go("planos")}>Ver planos</button>
+  </>;
+
+  const price = subscription.preco_mensal_centavos;
+  const categories = (subscription.categorias || []).map(({ nome }) => nome);
+  return <>
+    <p><strong>{subscription.nome_plano}</strong>{Number.isFinite(price) && ` · ${brl.format(price / 100)}/mês`}</p>
+    {subscription.limite_categorias === null
+      ? <p>Todas as categorias de vídeo</p>
+      : categories.length > 0 && <p>Categorias incluídas: {categories.join(", ")}</p>}
+    <p className="profile-note">{subscription.situacao === "pendente_pagamento"
+      ? "Assinatura demonstrativa registrada. O acesso ao plano já está liberado, sem pagamento."
+      : "Assinatura ativa."}</p>
+  </>;
+}
 
 function elapsed(position) {
   const seconds = Math.floor(position);
@@ -20,6 +42,8 @@ export default function AthleteProfile({ token, go, updateSessionName }) {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState(null);
   const [tab, setTab] = useState("conta");
+  const [subscription, setSubscription] = useState(undefined);
+  const [subscriptionError, setSubscriptionError] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -31,6 +55,9 @@ export default function AthleteProfile({ token, go, updateSessionName }) {
     getMyPlaybackHistory(token, controller.signal).then((data) => {
       if (!controller.signal.aborted) setActivity(data);
     }).catch((error) => { if (!controller.signal.aborted) setActivityError(error.message); });
+    getCurrentSubscription(token, controller.signal).then((data) => {
+      if (!controller.signal.aborted) setSubscription(data);
+    }).catch(() => { if (!controller.signal.aborted) setSubscriptionError("Não foi possível consultar seu plano agora."); });
     return () => controller.abort();
   }, [token]);
 
@@ -104,6 +131,8 @@ export default function AthleteProfile({ token, go, updateSessionName }) {
           </button>
           {notice && <p role={notice.error ? "alert" : "status"}>{notice.message}</p>}
         </form>}
+        <h3>Meu plano</h3>
+        <CurrentPlan subscription={subscription} error={subscriptionError} go={go} />
       </section>}
       {tab === "avaliacoes" && <section className="profile-card" aria-labelledby="profile-ratings">
         <h2 id="profile-ratings">Minhas avaliações</h2>
@@ -111,7 +140,10 @@ export default function AthleteProfile({ token, go, updateSessionName }) {
       </section>}
       {tab === "fatura" && <section className="profile-card" aria-labelledby="profile-invoice">
         <h2 id="profile-invoice">Minha fatura</h2>
-        <p className="profile-note">O valor vem do seu consumo no mês: vídeos assistidos (parcial ou completo) e uso do serviço.</p>
+        <h3>Plano atual</h3>
+        <CurrentPlan subscription={subscription} error={subscriptionError} go={go} />
+        <h3>Consumo do mês</h3>
+        <p className="profile-note">O total de consumo considera os vídeos assistidos e o uso do serviço. A mensalidade do plano aparece acima para consulta.</p>
         <Invoice token={token} email={profile?.email} />
       </section>}
       {tab === "historico" && <section className="profile-card" aria-labelledby="profile-history">

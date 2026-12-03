@@ -194,6 +194,10 @@ export function getMyInvoice(token, month, signal) {
   return apiRequest("auth", `/api/consumo/me/fatura${month ? `?mes=${month}` : ""}`, { token, signal });
 }
 
+export function getCurrentSubscription(token, signal) {
+  return apiRequest("account", "/api/assinaturas/atual", { token, signal });
+}
+
 export function sendMyInvoiceByEmail(token, month) {
   return apiRequest("auth", `/api/consumo/me/fatura/email${month ? `?mes=${month}` : ""}`, { method: "POST", token });
 }

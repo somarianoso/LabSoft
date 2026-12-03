@@ -129,7 +129,21 @@ def create_subscription(body: SubscriptionRequest, user: Athlete):
 @app.get("/api/assinaturas/atual")
 def current_subscription(user: Athlete):
     with connection() as conn, conn.cursor() as cur:
-        cur.execute("SELECT a.id, a.situacao, a.metodo_pagamento, a.data_inicio, a.data_vencimento, a.data_criacao, p.codigo AS codigo_plano, p.nome AS nome_plano FROM assinaturas a JOIN planos p ON p.id = a.plano_id WHERE a.atleta_id = %s AND a.situacao IN ('ativa', 'pendente_pagamento') ORDER BY a.data_criacao DESC LIMIT 1", (user["id"],))
+        cur.execute(
+            """
+            SELECT a.id, a.situacao, a.metodo_pagamento, a.data_inicio, a.data_vencimento, a.data_criacao,
+                   p.codigo AS codigo_plano, p.nome AS nome_plano, p.preco_mensal_centavos, p.limite_categorias,
+                   COALESCE((SELECT json_agg(json_build_object('id', ca.categoria_id,
+                                                              'nome', COALESCE(c.nome, ca.categoria_nome))
+                                             ORDER BY COALESCE(c.nome, ca.categoria_nome))
+                             FROM categorias_assinatura ca LEFT JOIN categorias_replica c ON c.id = ca.categoria_id
+                             WHERE ca.assinatura_id = a.id), '[]'::json) AS categorias
+            FROM assinaturas a JOIN planos p ON p.id = a.plano_id
+            WHERE a.atleta_id = %s AND a.situacao IN ('ativa', 'pendente_pagamento')
+            ORDER BY a.data_criacao DESC, a.id DESC LIMIT 1
+            """,
+            (user["id"],),
+        )
         row = cur.fetchone()
     return success(row)
 
