@@ -71,6 +71,7 @@ export default function App() {
     initialHistoryState.selectedVideo || null,
   );
   const [professionalId, setProfessionalId] = useState(() => professionalIdFromPath(window.location.pathname));
+  const [trailSearch, setTrailSearch] = useState(() => window.location.search);
   const [exploreCategory, setExploreCategory] = useState(
     initialHistoryState.exploreCategory || "Todos",
   );
@@ -96,6 +97,7 @@ export default function App() {
       setRole(roleForPage(restoredPage, state.role));
       setSelectedVideo(state.selectedVideo || null);
       setProfessionalId(professionalIdFromPath(window.location.pathname));
+      setTrailSearch(window.location.search);
       setExploreCategory(state.exploreCategory || "Todos");
       setExploreType(state.exploreType || "videos");
       setExploreQuery(state.exploreQuery || "");
@@ -181,6 +183,7 @@ export default function App() {
     setRole(nextRole);
     setSelectedVideo(navigationState.selectedVideo);
     setProfessionalId(nextProfessionalId);
+    setTrailSearch("");
     setExploreCategory(navigationState.exploreCategory);
     setExploreType(navigationState.exploreType);
     setExploreQuery(navigationState.exploreQuery);
@@ -302,6 +305,7 @@ export default function App() {
         updateSessionName={updateSessionName}
         selectedVideo={selectedVideo}
         professionalId={professionalId}
+        trailSearch={trailSearch}
         exploreCategory={exploreCategory}
         exploreType={exploreType}
         exploreQuery={exploreQuery}

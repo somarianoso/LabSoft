@@ -39,6 +39,7 @@ export default function AppRoutes({
   user,
   selectedVideo,
   professionalId,
+  trailSearch,
   exploreCategory,
   exploreType,
   exploreQuery,
@@ -116,7 +117,9 @@ export default function AppRoutes({
         ? `${user?.id}-${role}`
         : page === "explorar"
           ? `explorar-${exploreType}-${exploreCategory}-${exploreQuery}`
-          : page}
+          : page === "trilhas"
+            ? `trilhas${trailSearch ?? ""}`
+            : page}
       {...(page === "home" && role === "atleta" ? { user } : {})}
       {...(routesWithNavigation.has(page) ? { go } : {})}
       {...(page === "trilhas" ? { user, customTrails, trailsLoading, trailsError, deleteCustomTrail, removeVideoFromCustomTrail } : {})}
