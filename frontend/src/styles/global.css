@@ -2853,6 +2853,9 @@ footer span {
   .header-moderador .header-actions {
     gap: 4px;
   }
+  .header-moderador .user-chip {
+    display: none;
+  }
   .header-moderador .moderator-trigger {
     gap: 5px;
     font-size: 12px;
