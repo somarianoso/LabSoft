@@ -79,9 +79,17 @@ export default function Header({ page, professionalId, role, go, switchRole, act
     .map((part) => part[0].toUpperCase())
     .join("");
   const firstName = (user?.name || "").split(/\s+/)[0];
+  const handleSessionAction = () => user ? logout() : go("login");
   return (
     <header className={`header header-${role}`}>
-      <button className="mobile-menu" onClick={() => setMenu(!menu)}>
+      <button
+        className="mobile-menu"
+        type="button"
+        aria-label="Menu de navegação"
+        aria-expanded={menu}
+        aria-controls="header-navigation"
+        onClick={() => setMenu(!menu)}
+      >
         {menu ? <X /> : <Menu />}
       </button>
       <button
@@ -101,7 +109,7 @@ export default function Header({ page, professionalId, role, go, switchRole, act
         </span>
         WellFlix
       </button>
-      <nav className={menu ? "nav open" : "nav"}>
+      <nav id="header-navigation" aria-label="Navegação principal" className={menu ? "nav open" : "nav"}>
         {navItems.map(([target, label]) => (
           <button
             className={page === target && (target !== "profissionais" || !professionalId) ? "active" : ""}
@@ -111,6 +119,9 @@ export default function Header({ page, professionalId, role, go, switchRole, act
             {label}
           </button>
         ))}
+        <button className="nav-session" type="button" onClick={handleSessionAction}>
+          {user ? "Sair" : "Entrar"}
+        </button>
       </nav>
       <div className="header-actions">
         <button
@@ -149,7 +160,7 @@ export default function Header({ page, professionalId, role, go, switchRole, act
             ) : (
               <UserRound size={14} />
             )}
-            {role === "moderador" ? "Alexandre S." : roleName}
+            {role === "moderador" ? firstName : roleName}
             <ChevronDown size={13} />
           </button>
           <div className="role-menu">
@@ -185,7 +196,7 @@ export default function Header({ page, professionalId, role, go, switchRole, act
         <button
           className="login"
           data-testid="header-login"
-          onClick={() => user ? logout() : go("login")}
+          onClick={handleSessionAction}
         >
           {user ? "Sair" : "Entrar"}
         </button>

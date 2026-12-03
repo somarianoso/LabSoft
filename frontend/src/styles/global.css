@@ -743,6 +743,9 @@ textarea:focus-visible {
   display: none;
   background: none;
 }
+.nav .nav-session {
+  display: none;
+}
 .hero {
   display: grid;
   grid-template-columns: 1fr 1.05fr;
@@ -2396,9 +2399,6 @@ footer span {
   gap: 28px;
   padding: 0 max(30px, calc((100% - 1010px) / 2));
 }
-.header-moderador .mobile-menu {
-  display: none;
-}
 .header-moderador .logo {
   font-size: 19px;
 }
@@ -2807,13 +2807,6 @@ footer span {
     gap: 18px;
     padding: 0 20px;
   }
-  .header-moderador .nav {
-    display: flex;
-    position: static;
-    flex-direction: row;
-    padding: 0;
-    background: transparent;
-  }
   .moderator-page {
     width: calc(100% - 40px);
     padding-top: 36px;
@@ -2837,9 +2830,6 @@ footer span {
   }
   .header-moderador .logo {
     font-size: 17px;
-  }
-  .header-moderador .nav {
-    display: none;
   }
   .header-moderador .header-actions {
     gap: 4px;
@@ -3049,6 +3039,9 @@ footer span {
   }
   .header-actions .login {
     display: none;
+  }
+  .nav.open .nav-session {
+    display: block;
   }
   .header-actions .green.small {
     gap: 4px;
