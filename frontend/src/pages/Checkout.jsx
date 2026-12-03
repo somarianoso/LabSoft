@@ -4,6 +4,7 @@ import PlanBenefits from "../components/PlanBenefits.jsx";
 import PaymentFields from "../components/PaymentFields.jsx";
 import { getCategories, getPlans } from "../services/wellflix.js";
 import { apiRequest } from "../services/api.js";
+import { invalidatePlanAccess } from "../services/planAccess.js";
 
 export default function Checkout({ plan, go, user }) {
   const [plans, setPlans] = useState([]);
@@ -57,7 +58,8 @@ export default function Checkout({ plan, go, user }) {
           categorias: requiresCategorySelection ? selectedCategories : categories,
         },
       });
-      setFeedback({ type: "success", message: `Solicitação do plano ${selectedPlan.name} registrada como pendente de pagamento. Nenhuma cobrança foi realizada.` });
+      invalidatePlanAccess(user.accessToken);
+      setFeedback({ type: "success", message: `Plano ${selectedPlan.name} liberado. Você já pode assistir aos vídeos incluídos. Nenhum pagamento é necessário nesta demonstração.` });
     } catch (error) {
       setFeedback({ type: "error", message: error.message });
     } finally {
@@ -141,7 +143,7 @@ export default function Checkout({ plan, go, user }) {
               {selectedCategories.length ? <ul>{selectedCategories.map((category) => <li key={category}>{category}</li>)}</ul> : <p>Nenhuma categoria selecionada.</p>}
             </div>
           ) : <p className="checkout-all-categories">Acesso a todas as categorias de consumo.</p>}
-          <small>Ambiente de demonstração. A solicitação fica pendente; nenhuma cobrança é processada.</small>
+          <small>Na demonstração, o acesso é liberado assim que a assinatura é registrada.</small>
         </aside>
       </div>
     </main>

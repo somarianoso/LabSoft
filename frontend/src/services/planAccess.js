@@ -1,29 +1,25 @@
-// Quais categorias o plano do atleta inclui (ideia do protótipo de streaming).
-// Usa só rotas que já existem no serviço de conta: GET /api/assinaturas e
-// GET /api/planos. É uma indicação visual: quem decide o acesso é o backend.
+// Indicação das categorias do plano para os cartões e as sugestões de upgrade.
 import { useEffect, useState } from "react";
-import { apiRequest } from "./api.js";
-import { getPlans, readSession } from "./wellflix.js";
+import { getCurrentSubscription, getPlans, readSession } from "./wellflix.js";
 
 const cache = new Map();
+export const invalidatePlanAccess = (token) => cache.delete(token);
 
 async function loadAccess(token) {
-  const [history, plans] = await Promise.all([
-    apiRequest("account", "/api/assinaturas", { token }),
+  const [active, plans] = await Promise.all([
+    getCurrentSubscription(token),
     getPlans().catch(() => []),
   ]);
-  const active = (history || []).find((item) => ["ativa", "pendente_pagamento"].includes(item.situacao));
   if (!active) return null;
   const current = plans.find((plan) => plan.codigo === active.codigo_plano || plan.id === active.codigo_plano);
-  const allCategories = active.codigo_plano === "premium" || current?.categoryLimit === null;
-  const limit = current?.categoryLimit ?? null;
+  const allCategories = active.codigo_plano === "premium" || active.limite_categorias === null || current?.categoryLimit === null;
+  const limit = active.limite_categorias ?? current?.categoryLimit ?? null;
   // Próximo plano que libera mais categorias, para mostrar a diferença de preço.
   const upgrade = plans
     .filter((plan) => plan.preco_mensal_centavos > (active.preco_mensal_centavos ?? 0)
       && (plan.categoryLimit === null || plan.categoryLimit > (limit ?? 0)))
     .sort((a, b) => a.preco_mensal_centavos - b.preco_mensal_centavos)[0] || null;
   return {
-    planName: active.nome_plano,
     categories: allCategories ? null : (active.categorias || []).map((category) => category.nome),
     upgrade: upgrade && {
       plan: upgrade,
@@ -47,17 +43,18 @@ export function usePlanAccess() {
     if (!token) return undefined;
     let active = true;
     if (!cache.has(token)) cache.set(token, loadAccess(token).catch(() => null));
-    Promise.resolve(cache.get(token)).then((value) => {
-      cache.set(token, value);
+    const pending = cache.get(token);
+    Promise.resolve(pending).then((value) => {
+      if (cache.get(token) === pending) cache.set(token, value);
       if (active) setAccess(value);
     });
     return () => { active = false; };
   }, [token]);
 
-  const includes = (category) => {
+  const includes = (categories) => {
     if (!access) return null;
     if (access.categories === null) return true;
-    return access.categories.includes(category);
+    return categories.some((category) => access.categories.includes(category));
   };
   return { access, includes };
 }

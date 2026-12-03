@@ -5085,7 +5085,7 @@ select:focus,
   display: flex;
   align-items: center;
   gap: 16px;
-  margin: 6px 0 18px;
+  margin: 12px 0 18px;
   padding: 16px 18px;
   border-radius: 16px;
   background:

@@ -143,6 +143,13 @@ export async function getVideo(id, token) {
   return mapVideo(await apiRequest("catalog", `/api/videos/${id}`, token ? { token } : {}));
 }
 
+export async function getVideoPlayback(id, role, token) {
+  const query = new URLSearchParams({ papel: role });
+  const playback = await apiRequest("catalog", `/api/videos/${id}/reproducao?${query}`, { token });
+  const resolve = (url) => url?.startsWith(`/api/videos/${id}/`) ? serviceUrl("catalog", url) : url;
+  return { ...playback, url: resolve(playback.url), download: resolve(playback.download) };
+}
+
 export function getMyVideoRating(id, token) {
   return apiRequest("catalog", `/api/videos/${id}/avaliacao/me`, { token });
 }

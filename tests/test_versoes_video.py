@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
 from backend.services.catalogo import main, midia
+from backend.services.catalogo.reproducao import emitir_acesso_midia
 from backend.services.shared.auth import current_user
 
 
@@ -70,12 +71,14 @@ class VersoesDeQualidadeTest(unittest.TestCase):
         self.assertEqual(criada.status_code, 201, criada.text)
         self.assertEqual(criada.json()["data"]["altura"], 240)
         self.assertEqual([q["qualidade"] for q in self.client.get(f"/api/videos/{self.video}").json()["data"]["qualidades"]], ["240p"])
-        self.assertEqual(self.client.get(f"/api/videos/{self.video}/midia?qualidade=240p").content, arquivo)
-        parte = self.client.get(f"/api/videos/{self.video}/midia?qualidade=240p", headers={"Range": "bytes=4-11"})
-        self.assertEqual((parte.status_code, parte.content), (206, arquivo[4:12]))
-        # sem a versão pedida, entrega a padrão
-        self.assertEqual(self.client.get(f"/api/videos/{self.video}/midia?qualidade=720p").content, b"orig")
-        self.assertEqual(self.client.get(f"/api/videos/{self.video}/midia").content, b"orig")
+        with patch.dict(os.environ, {"AUTH_TOKEN_SECRET": "segredo-de-teste-com-mais-de-32-bytes!!"}):
+            url = f"/api/videos/{self.video}/midia?acesso={emitir_acesso_midia(self.video)}"
+            self.assertEqual(self.client.get(url + "&qualidade=240p").content, arquivo)
+            parte = self.client.get(url + "&qualidade=240p", headers={"Range": "bytes=4-11"})
+            self.assertEqual((parte.status_code, parte.content), (206, arquivo[4:12]))
+            # sem a versão pedida, entrega a padrão
+            self.assertEqual(self.client.get(url + "&qualidade=720p").content, b"orig")
+            self.assertEqual(self.client.get(url).content, b"orig")
 
     def test_recusa_resolucao_errada_duplicada_e_quem_nao_e_dono(self):
         self.assertEqual(self.enviar(mp4(426, 240), "720p").json()["error"]["code"], "QUALITY_MISMATCH")

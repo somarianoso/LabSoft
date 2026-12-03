@@ -54,6 +54,8 @@ Todas as rotas abaixo usam o PostgreSQL configurado em `DATABASE_URL`. As rotas 
 | Identidade | `GET /api/usuarios?limite=50&offset=0` | Público | Lista somente contas fictícias com e-mail `@wellflix.test`, para conferência. Nunca retorna CPF, senha, hash ou contas fora desse domínio. |
 | Identidade | `PUT /api/atletas/me/perfil` | Token de atleta | Atualiza nome e/ou e-mail. Corpo: `{"nome_completo":"Ana Silva","email":"ana@example.com"}`; envie ao menos um campo. |
 | Conta | `GET /api/assinaturas` | Token de atleta | Lista o histórico de assinaturas e as categorias associadas à conta. |
+| Conta | `GET /api/assinaturas/atual` | Token de atleta | Retorna o plano atual, incluindo mensalidade e categorias. |
+| Catálogo | `GET /api/videos/{video_id}/reproducao` | Token opcional | Consulta a assinatura na Conta e retorna a reprodução integral ou uma prévia. Para arquivos internos, a reprodução integral e o download exigem autorização temporária para o vídeo. |
 | Conta | `GET /api/trilhas/publicas?q=treino&limite=20&offset=0` | Público | Pesquisa trilhas públicas e retorna quantidade de vídeos e autor. `q` é opcional. |
 | Conta | `PUT /api/trilhas/{trail_id}` | Token de atleta dono | Atualiza nome e/ou privacidade da trilha. |
 | Conta | `DELETE /api/trilhas/{trail_id}` | Token de atleta dono | Exclui a trilha e seu progresso associado. |
@@ -112,7 +114,7 @@ O Blueprint `../../render.yaml` define quatro Web Services Python e um Static Si
 
 Os serviços de API estão marcados com o plano gratuito no Blueprint para evitar escolher recursos pagos por padrão. Serviços gratuitos entram em suspensão após inatividade e podem demorar para responder na primeira requisição; isso deve ser considerado na demonstração. Configure os serviços na mesma região do banco sempre que o provedor permitir.
 
-O banco guarda somente a URL de mídia; o arquivo de vídeo deve ser enviado para armazenamento externo. A confirmação de pagamento também não é simulada: novas assinaturas ficam `pendente_pagamento` até uma integração autenticada com provedor.
+O Catálogo aceita links externos e guarda os MP4 enviados em blocos no próprio banco. Uma assinatura `pendente_pagamento` ou `ativa` libera as categorias incluídas para fins de demonstração. O serviço de Conta mantém a situação da assinatura, sem processar pagamentos.
 
 ## Dados fictícios para demonstração
 

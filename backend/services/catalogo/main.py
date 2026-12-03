@@ -2,14 +2,15 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, Form, Header, HTTPException, Query, UploadFile, status
+from fastapi import Depends, FastAPI, Form, Header, HTTPException, Query, Response, UploadFile, status
 from pydantic import BaseModel, Field, field_validator
 from psycopg.errors import ForeignKeyViolation, UniqueViolation
 
 from backend.services.catalogo.assistente import router as assistente_router
 from backend.services.catalogo.gestao import router as gestao_router
-from backend.services.catalogo.midia import QUALIDADES, media_response, store_file, store_version, validate_mp4, video_dimensions
+from backend.services.catalogo.midia import QUALIDADES, media_response, sample_response, store_file, store_version, validate_mp4, video_dimensions
 from backend.services.catalogo.preferencias import router as preferencias_router
+from backend.services.catalogo.reproducao import PREVIEW_SECONDS, emitir_acesso_midia, motivo_amostra, verificar_acesso_midia
 from backend.services.shared import clients, eventos
 from backend.services.shared.auth import current_user, optional_user, require_role, require_service
 from backend.services.shared.config import configure_app, success
@@ -522,8 +523,39 @@ def upload_video(user: Professional, arquivo: UploadFile, titulo: Annotated[str,
 
 @app.get("/api/videos/{video_id}/midia")
 def published_media(video_id: UUID, range_header: Annotated[str | None, Header(alias="Range")] = None, download: bool = False,
-                    qualidade: Annotated[str | None, Query(pattern=r"^(240p|360p|480p|720p|1080p)$")] = None):
+                    qualidade: Annotated[str | None, Query(pattern=r"^(240p|360p|480p|720p|1080p)$")] = None,
+                    acesso: Annotated[str | None, Query(max_length=2048)] = None):
+    verificar_acesso_midia(video_id, acesso)
     return media_response(video_id, range_header, download=download, qualidade=qualidade)
+
+
+@app.get("/api/videos/{video_id}/reproducao")
+def playback_access(video_id: UUID, response: Response,
+                    viewer: Annotated[dict | None, Depends(optional_user)] = None, papel: str = "atleta"):
+    with connection() as conn:
+        video = conn.execute(
+            "SELECT v.profissional_id, v.url_conteudo, "
+            "ARRAY(SELECT cv.categoria_id FROM categorias_video cv WHERE cv.video_id = v.id) AS categorias "
+            "FROM videos v WHERE v.id = %s AND v.situacao = 'publicado'", (video_id,),
+        ).fetchone()
+    if not video:
+        raise HTTPException(404, detail={"code": "VIDEO_NOT_FOUND", "message": "Vídeo indisponível."})
+
+    response.headers["Cache-Control"] = "private, no-store"
+    media_path = f"/api/videos/{video_id}/midia"
+    hosted = video["url_conteudo"] == media_path
+    reason = motivo_amostra(video, viewer, papel)
+    if reason:
+        src = f"/api/videos/{video_id}/amostra" if hosted else video["url_conteudo"]
+        return success({"url": src, "motivo": reason, "limite_segundos": PREVIEW_SECONDS})
+
+    src = f"{media_path}?acesso={emitir_acesso_midia(video_id)}" if hosted else video["url_conteudo"]
+    return success({"url": src, "download": f"{src}&download=1" if hosted else None})
+
+
+@app.get("/api/videos/{video_id}/amostra")
+def public_sample(video_id: UUID, range_header: Annotated[str | None, Header(alias="Range")] = None):
+    return sample_response(video_id, range_header, PREVIEW_SECONDS)
 
 
 @app.post("/api/videos/{video_id}/versoes", status_code=status.HTTP_201_CREATED,

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Check,
   ListPlus,
-  Lock,
   Plus,
   Share2,
   ThumbsDown,
@@ -12,9 +11,10 @@ import {
 import { img } from "../data/content.js";
 import VideoCard from "../components/VideoCard.jsx";
 import DownloadButton from "../components/DownloadButton.jsx";
+import PlaybackSample from "../components/PlaybackSample.jsx";
 import PlaybackPlayer from "../components/PlaybackPlayer.jsx";
 import { usePlanAccess } from "../services/planAccess.js";
-import { addVideoComment, getMyVideoRating, getNextVideos, getPreferences, getVideo, getVideoRatingSummary, ensurePortraits, professionalImage } from "../services/wellflix.js";
+import { addVideoComment, getMyVideoRating, getNextVideos, getPreferences, getVideo, getVideoPlayback, getVideoRatingSummary, ensurePortraits, professionalImage } from "../services/wellflix.js";
 
 const percentFormat = new Intl.NumberFormat("pt-BR", { style: "percent" });
 const countFormat = new Intl.NumberFormat("pt-BR");
@@ -30,7 +30,7 @@ export default function Detail({
   rateVideo,
 }) {
   const [, setPortraitsReady] = useState(false);
-  const { access, includes } = usePlanAccess();
+  const { access } = usePlanAccess();
   useEffect(() => {
     let active = true;
     ensurePortraits().then(() => active && setPortraitsReady(true));
@@ -40,6 +40,8 @@ export default function Detail({
   const [relatedVideos, setRelatedVideos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [playback, setPlayback] = useState(null);
+  const [playbackError, setPlaybackError] = useState("");
   const [actionError, setActionError] = useState("");
   const [commentText, setCommentText] = useState("");
   const [showTrailDialog, setShowTrailDialog] = useState(false);
@@ -61,11 +63,20 @@ export default function Detail({
     let active = true;
     setLoading(true);
     setLoadError("");
+    setPlayback(null);
+    setPlaybackError("");
     const load = async () => {
-      const detail = video?.id ? await getVideo(video.id, user?.roles?.includes("atleta") ? user.accessToken : undefined) : video;
+      const [detail, permission] = video?.id ? await Promise.all([
+        getVideo(video.id, token),
+        getVideoPlayback(video.id, role, user?.accessToken).catch((error) => {
+          if (active) setPlaybackError(error.message);
+          return null;
+        }),
+      ]) : [video, null];
       if (!detail) throw new Error("Escolha um vídeo publicado no catálogo.");
       if (active) {
         setSelectedVideo(detail);
+        setPlayback(permission);
         setComments(detail.comments || []);
       }
       if (token && detail.id) {
@@ -86,7 +97,7 @@ export default function Detail({
     load().catch((error) => active && setLoadError(error.message))
       .finally(() => active && setLoading(false));
     return () => { active = false; };
-  }, [video?.id, token]);
+  }, [video?.id, token, user?.accessToken, role]);
 
   useEffect(() => {
     if (!selectedVideo?.id || !user?.accessToken || role !== "atleta") return;
@@ -165,28 +176,24 @@ export default function Detail({
 
   const totalRatings = ratingSummary?.total_avaliacoes ?? selectedVideo.totalRatings ?? 0;
   const likedRatio = ratingSummary?.avaliacao_media ?? (selectedVideo.rating || 0) / 5;
+  const poster = selectedVideo[3] || img.athlete;
+  const fullVideo = playback?.url && !playback.motivo
+    ? { ...selectedVideo, mediaUrl: playback.url, downloadUrl: playback.download }
+    : null;
 
   return (
     <main className="wrap page detail">
       <div className="detail-main">
         <div className="player" data-testid="video-player">
-          {selectedVideo.mediaUrl ? <PlaybackPlayer key={selectedVideo.id} video={selectedVideo} poster={selectedVideo[3] || img.athlete}
-            token={token} resumeAt={resumeAt} onFirstSaved={refreshSuggestions} onSaveError={setActionError} />
-            : <img src={selectedVideo[3] || img.athlete} alt={selectedVideo[0]} />}
+          {playback?.motivo ? <PlaybackSample key={selectedVideo.id} playback={playback} poster={poster} go={go} upgrade={access?.upgrade} />
+            : fullVideo ? <PlaybackPlayer key={selectedVideo.id} video={fullVideo} poster={poster}
+              token={token} resumeAt={resumeAt} onFirstSaved={refreshSuggestions} onSaveError={setActionError} />
+              : <img src={poster} alt={selectedVideo[0]} />}
         </div>
+        {playbackError && <p role="alert">{playbackError}</p>}
         <span className="video-meta">{selectedVideo[1].toUpperCase()} · CONTEÚDO CERTIFICADO</span>
         <h1 data-testid="video-title">{selectedVideo[0]}</h1>
-        {includes(selectedVideo[1]) === false && access?.upgrade && (
-          <aside className="upsell" aria-label="Conteúdo fora do seu plano">
-            <span className="upsell-icon" aria-hidden="true"><Lock size={18} /></span>
-            <div>
-              <strong>{selectedVideo[1]} não está no seu plano {access.planName}.</strong>
-              <p>No {access.upgrade.name}, por mais {access.upgrade.difference}/mês, você libera mais categorias e continua de onde parou.</p>
-            </div>
-            <button type="button" className="green small" onClick={() => go("planos")}>Ver o {access.upgrade.name}</button>
-          </aside>
-        )}
-        {selectedVideo.mediaUrl && <DownloadButton key={selectedVideo.id} video={selectedVideo} />}
+        {fullVideo && <DownloadButton key={selectedVideo.id} video={fullVideo} />}
         <p>{selectedVideo.description || "Conteúdo publicado por um profissional WellFlix."}</p>
         <div className="coach-line">
           <img src={professionalImage(selectedVideo.professionalId || selectedVideo.professional, selectedVideo.professional)} alt="" />

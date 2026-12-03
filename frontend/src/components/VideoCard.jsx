@@ -6,7 +6,7 @@ import { readPreferences } from "../services/preferences.js";
 export default function VideoCard({ video, go, variant = "card" }) {
   const reasonId = useId();
   const { includes } = usePlanAccess();
-  const outsidePlan = includes(video[1]) === false;
+  const outsidePlan = includes(video.categories || [video[1]]) === false;
   const showReason = Boolean(video.recommendationCategory) && readPreferences().mostrarMotivoRecomendacao;
   return (
     <article

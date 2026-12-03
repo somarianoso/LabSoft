@@ -1,17 +1,22 @@
+import os
+from fractions import Fraction
 from io import BytesIO
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
+import av
 from fastapi import HTTPException, UploadFile
 from fastapi.testclient import TestClient
 
 from backend.services.catalogo import main, midia
-from backend.services.shared.auth import current_user
+from backend.services.catalogo.reproducao import emitir_acesso_midia
+from backend.services.shared.auth import current_user, issue_token
 
 
 SAMPLE = (Path(__file__).parent / "fixtures" / "amostra.mp4").read_bytes()
+TEST_SECRET = {"AUTH_TOKEN_SECRET": "segredo-de-teste-com-mais-de-32-bytes!!"}
 
 
 class MediaTest(TestCase):
@@ -89,17 +94,86 @@ class MediaTest(TestCase):
                                    data={"titulo": "Aula", "duracao_segundos": 2, "categorias": str(category)})
             self.assertEqual(response.status_code, 201, response.text)
             self.assertEqual(cursor.execute.call_args.args[1][-1], SAMPLE)
-        url = f"/api/videos/{uuid4()}"
+        video_id = uuid4()
+        url = f"/api/videos/{video_id}"
         self.assertEqual(client.get(url + "/previa").status_code, 403)
-        with patch.object(midia, "connection") as connect, patch.object(midia, "read_blocks", return_value=iter([SAMPLE])):
+        with patch.dict(os.environ, TEST_SECRET), patch.object(midia, "connection") as connect, \
+                patch.object(midia, "read_blocks", return_value=iter([SAMPLE])):
+            self.assertEqual(client.get(url + "/midia?download=1").status_code, 403)
+            self.assertEqual(client.get(url + "/midia", params={"acesso": emitir_acesso_midia(uuid4())}).status_code, 403)
+            access = {"acesso": emitir_acesso_midia(video_id)}
             query = connect.return_value.__enter__.return_value.execute
             query.return_value.fetchone.return_value = None
-            self.assertEqual(client.get(url + "/midia").status_code, 404)
+            self.assertEqual(client.get(url + "/midia", params=access).status_code, 404)
             self.assertEqual(query.call_args.args[1][1], ["publicado"])
             query.return_value.fetchone.return_value = {"nome": "a.mp4", "tamanho": len(SAMPLE)}
-            response = client.get(url + "/midia?download=1")
+            response = client.get(url + "/midia", params={**access, "download": "1"})
             self.assertEqual(response.content, SAMPLE)
             self.assertIn("attachment", response.headers["Content-Disposition"])
             user["roles"] = ["moderador"]
             self.assertEqual(client.get(url + "/previa").status_code, 200)
             self.assertEqual(query.call_args.args[1][1], ["aguardando_revisao", "rejeitado"])
+
+    def test_atleta_so_recebe_acesso_integral_com_categoria_incluida_ou_plano_ilimitado(self):
+        client = TestClient(main.app)
+        video_id, athlete, category = uuid4(), uuid4(), uuid4()
+        path = f"/api/videos/{video_id}"
+        with patch.dict(os.environ, TEST_SECRET), patch.object(main, "connection") as connect, \
+                patch.object(main.clients, "call") as account:
+            conn = connect.return_value.__enter__.return_value
+            conn.execute.return_value.fetchone.return_value = {
+                "url_conteudo": path + "/midia", "profissional_id": uuid4(), "categorias": [uuid4(), category],
+            }
+            route = path + "/reproducao"
+            sample = client.get(route).json()["data"]
+            self.assertEqual(sample, {"url": path + "/amostra", "motivo": "visitante", "limite_segundos": 45})
+            account.assert_not_called()
+            token = issue_token(str(athlete), ["atleta"], "atleta")
+            headers = {"Authorization": f"Bearer {token}"}
+            base = {"situacao": "ativa", "limite_categorias": 2}
+            for plan, reason in [
+                (None, "sem_plano"),
+                ({**base, "situacao": "cancelada", "categorias": [{"id": str(category)}]}, "sem_plano"),
+                ({**base, "categorias": [{"id": str(uuid4())}]}, "fora_do_plano"),
+                ({**base, "situacao": "pendente_pagamento", "categorias": [{"id": str(category)}]}, None),
+                ({**base, "limite_categorias": None, "categorias": []}, None),
+            ]:
+                with self.subTest(plan=plan):
+                    account.return_value = plan
+                    response = client.get(route, headers=headers)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.headers["Cache-Control"], "private, no-store")
+                    playback = response.json()["data"]
+                    if reason:
+                        self.assertEqual(playback["motivo"], reason)
+                        self.assertNotIn("download", playback)
+                    else:
+                        self.assertTrue(playback["url"].startswith(path + "/midia?acesso="))
+                        self.assertEqual(playback["download"], playback["url"] + "&download=1")
+                    account.assert_called_with("conta", "GET", "/api/assinaturas/atual", caller="catalogo", user_token=token)
+
+    def test_amostra_e_um_mp4_com_menos_de_um_minuto_e_aceita_range(self):
+        source = BytesIO()
+        with av.open(source, "w", format="mp4") as original:
+            stream = original.add_stream("libx264", rate=1)
+            stream.width, stream.height, stream.pix_fmt = 64, 64, "yuv420p"
+            for index in range(65):
+                frame = av.VideoFrame(64, 64, "yuv420p")
+                for plane in frame.planes:
+                    plane.update(bytes(plane.buffer_size))
+                frame.pts, frame.time_base = index, Fraction(1)
+                original.mux(stream.encode(frame))
+            original.mux(stream.encode())
+        data = source.getvalue()
+        video_id = uuid4()
+        client = TestClient(main.app)
+        route = f"/api/videos/{video_id}/amostra"
+        with patch.object(midia, "media_file", return_value=({"tamanho": len(data)}, None)), \
+                patch.object(midia, "read_blocks", side_effect=lambda _, start, end: [data[start:end + 1]]):
+            response = client.get(route)
+            self.assertEqual(response.status_code, 200, response.text[:100] if response.status_code != 200 else "")
+            with av.open(BytesIO(response.content)) as sample:
+                self.assertEqual(sample.duration / av.time_base, 45)
+                self.assertEqual(len(list(sample.decode(video=0))), 45)
+            part = client.get(route, headers={"Range": "bytes=0-11"})
+            self.assertEqual((part.status_code, part.content), (206, response.content[:12]))

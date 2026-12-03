@@ -2,13 +2,14 @@ import os
 import re
 import threading
 from collections import OrderedDict
+from io import BufferedReader, BytesIO, RawIOBase
 from pathlib import PureWindowsPath
 from urllib.parse import quote
 
 import av
 from av.stream import Disposition
 from fastapi import HTTPException, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
 from backend.services.shared.database import connection_factory
 
@@ -141,8 +142,7 @@ def read_blocks(video_id, start, end, qualidade=None):
         numero += 1
 
 
-def media_response(video_id, range_header, *, preview=False, download=False, qualidade=None):
-    states = ["aguardando_revisao", "rejeitado"] if preview else ["publicado"]
+def media_file(video_id, states, qualidade=None):
     with connection() as conn:
         row = None
         if qualidade:
@@ -159,6 +159,12 @@ def media_response(video_id, range_header, *, preview=False, download=False, qua
             ).fetchone()
     if not row:
         raise HTTPException(404, detail={"code": "VIDEO_NOT_FOUND", "message": "Vídeo indisponível."})
+    return row, qualidade
+
+
+def media_response(video_id, range_header, *, preview=False, download=False, qualidade=None):
+    states = ["aguardando_revisao", "rejeitado"] if preview else ["publicado"]
+    row, qualidade = media_file(video_id, states, qualidade)
     size = row["tamanho"]
     start, end = byte_range(range_header, size)
     disposition = "attachment" if download else "inline"
@@ -172,6 +178,87 @@ def media_response(video_id, range_header, *, preview=False, download=False, qua
         headers["Content-Range"] = f"bytes {start}-{end}/{size}"
     return StreamingResponse(read_blocks(video_id, start, end, qualidade), media_type="video/mp4",
                              headers=headers, status_code=206 if range_header is not None else 200)
+
+
+class _MidiaNoBanco(RawIOBase):
+    """Leitura com saltos para que o MP4 não precise ser carregado inteiro."""
+
+    def __init__(self, video_id, size):
+        super().__init__()
+        self.video_id = video_id
+        self.size = size
+        self.position = 0
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return True
+
+    def seek(self, offset, whence=0):
+        position = (0, self.position, self.size)[whence] + offset
+        if position < 0:
+            raise ValueError("Posição inválida para a mídia")
+        self.position = position
+        return position
+
+    def tell(self):
+        return self.position
+
+    def readinto(self, buffer):
+        end = min(self.position + len(buffer), self.size)
+        blocks = b"".join(read_blocks(self.video_id, self.position, end - 1)) if end > self.position else b""
+        buffer[:len(blocks)] = blocks
+        self.position += len(blocks)
+        return len(blocks)
+
+
+_MAX_AMOSTRA = 12 * BLOCK_SIZE
+_amostras = _CacheBlocos(2 * _MAX_AMOSTRA)
+
+
+def _recortar_amostra(source, seconds):
+    result = BytesIO()
+    with av.open(source, format="mov") as original, av.open(result, mode="w", format="mp4") as clip:
+        video = next(stream for stream in original.streams.video if not stream.disposition & Disposition.attached_pic)
+        tracks = [video, *original.streams.audio[:1]]
+        outputs = {stream.index: clip.add_stream_from_template(stream, opaque=True) for stream in tracks}
+        stop = (original.start_time or 0) / av.time_base + seconds
+        size = 0
+        for packet in original.demux(*tracks):
+            if packet.dts is None or packet.pts is None:
+                continue
+            if packet.stream == video and packet.dts * packet.time_base >= stop:
+                break
+            if (packet.pts + max(packet.duration, 1)) * packet.time_base > stop:
+                continue
+            size += packet.size
+            if size > _MAX_AMOSTRA:
+                break
+            packet.stream = outputs[packet.stream.index]
+            clip.mux(packet)
+    if not result.getbuffer().nbytes:
+        raise ValueError("Amostra sem vídeo")
+    return result.getvalue()
+
+
+def sample_response(video_id, range_header, seconds):
+    row, _ = media_file(video_id, ["publicado"])
+    key = str(video_id)
+    data = _amostras.obter(key)
+    if data is None:
+        try:
+            with BufferedReader(_MidiaNoBanco(video_id, row["tamanho"]), buffer_size=BLOCK_SIZE) as source:
+                data = _recortar_amostra(source, seconds)
+        except (av.FFmpegError, StopIteration, ValueError) as error:
+            raise HTTPException(404, detail={"code": "SAMPLE_UNAVAILABLE", "message": "A prévia deste vídeo está indisponível."}) from error
+        _amostras.guardar(key, data)
+    start, end = byte_range(range_header, len(data))
+    headers = {"Accept-Ranges": "bytes", "Cache-Control": "private, no-store"}
+    if range_header is not None:
+        headers["Content-Range"] = f"bytes {start}-{end}/{len(data)}"
+    return Response(data[start:end + 1], media_type="video/mp4", headers=headers,
+                    status_code=206 if range_header is not None else 200)
 
 
 def video_dimensions(upload: UploadFile):
