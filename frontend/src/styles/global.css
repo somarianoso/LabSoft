@@ -1043,13 +1043,20 @@ textarea:focus-visible {
   padding: 17px;
   font-size: 13px;
 }
-.filters > button {
+.filters-title {
+  float: left;
+}
+.filters-toggle {
+  display: none;
+}
+.filters-clear {
   float: right;
   background: none;
   color: var(--green);
   font-size: 11px;
 }
 .filters h5 {
+  clear: both;
   font-size: 12px;
   margin: 24px 0 11px;
 }
@@ -2375,7 +2382,18 @@ footer span {
     grid-template-columns: 1fr;
   }
   .filters {
+    padding: 12px 15px;
+  }
+  .filters-title,
+  .filters-content:not(.open) {
     display: none;
+  }
+  .filters-toggle {
+    display: block;
+    padding: 4px 0;
+    background: none;
+    color: var(--text);
+    font-weight: 700;
   }
   .expert-row {
     gap: 8px;
