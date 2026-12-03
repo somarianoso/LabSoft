@@ -9,6 +9,7 @@ de verdade. Todo e-mail enviado avisa, no assunto e no topo, que é um trabalho
 acadêmico da disciplina de LabSoft e que NÃO deve ser pago.
 
 Envio do e-mail (o primeiro que estiver configurado):
+    Google Apps Script                implantação do WellFlix em produção
     BREVO_API_KEY + EMAIL_REMETENTE   API HTTPS da Brevo (funciona no plano
                                       gratuito do Render, que bloqueia SMTP)
     SMTP_HOST, SMTP_PORT (587), SMTP_USUARIO, SMTP_SENHA, SMTP_REMETENTE
@@ -22,17 +23,22 @@ import html
 import io
 import logging
 import os
+import secrets
 import smtplib
 import ssl
 from datetime import date, datetime, timedelta, timezone
 from email.message import EmailMessage
+from hashlib import sha256
 from typing import Annotated
+from urllib.parse import urlparse
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import httpx
 import segno
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, Field
 
 from backend.services.identidade.administracao import apurar_consumo
 from backend.services.shared.auth import require_role
@@ -47,6 +53,15 @@ BRASIL = ZoneInfo("America/Sao_Paulo")
 BANCO_DEMONSTRATIVO = "999"
 BENEFICIARIO = "WELLFLIX"
 CIDADE = "SAO PAULO"
+HOST_IDENTIDADE_PRODUCAO = "wellflix-identidade-sophia.onrender.com"
+URL_APPS_SCRIPT_EMAIL = (
+    "https://script.google.com/macros/s/"
+    "AKfycbzX8Wkr-1OpuxQsD6d6sz-VQdEbddxCuWfDZxKjwRKoFX75TjdrUYmhuG1fosiEUxk2gg/exec"
+)
+
+
+class ResgateDeFatura(BaseModel):
+    solicitacao: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
 
 
 # --------------------------------------------------------------------- boleto
@@ -202,6 +217,9 @@ def _publico(fatura: dict) -> dict:
 
 
 def _configuracao_email() -> tuple[str, str, str] | None:
+    if os.getenv("RENDER_EXTERNAL_HOSTNAME") == HOST_IDENTIDADE_PRODUCAO:
+        return "apps_script", URL_APPS_SCRIPT_EMAIL, ""
+
     chave_brevo = os.getenv("BREVO_API_KEY", "").strip()
     remetente_smtp = os.getenv("SMTP_REMETENTE", "").strip()
     remetente_brevo = os.getenv("EMAIL_REMETENTE", "").strip() or remetente_smtp
@@ -261,6 +279,88 @@ def _falha_envio():
     return HTTPException(502, detail={"code": "EMAIL_FAILED", "message": "Não foi possível enviar a fatura por e-mail agora."})
 
 
+def _enviar_apps_script(url: str, usuario_id: UUID, cliente: dict, fatura: dict, conteudo: dict):
+    solicitacao = secrets.token_urlsafe(32)
+    codigo_hash = sha256(solicitacao.encode("ascii")).digest()
+    dados = {
+        "email": cliente["email"],
+        "assunto": conteudo["assunto"],
+        "texto": conteudo["texto"],
+        "qr_png_base64": base64.b64encode(fatura["pix"]["_qr_png"]).decode("ascii"),
+    }
+    with connection() as conn:
+        conn.execute("DELETE FROM faturas_email WHERE expira_em <= clock_timestamp()")
+        criado = conn.execute(
+            """
+            INSERT INTO faturas_email (usuario_id, codigo_hash, expira_em, dados)
+            VALUES (%s, %s, clock_timestamp() + interval '90 seconds', %s)
+            ON CONFLICT (usuario_id) DO UPDATE
+            SET codigo_hash = EXCLUDED.codigo_hash, expira_em = EXCLUDED.expira_em, dados = EXCLUDED.dados
+            WHERE faturas_email.expira_em <= clock_timestamp()
+            RETURNING usuario_id
+            """,
+            (usuario_id, codigo_hash, Jsonb(dados)),
+        ).fetchone()
+    if not criado:
+        raise HTTPException(429, detail={"code": "EMAIL_RECENT", "message": "Há um envio recente para esta conta. Aguarde um instante antes de tentar novamente."})
+
+    # O script volta à Identidade para resgatar o pedido, então a transação
+    # acima precisa estar confirmada antes da chamada de rede.
+    try:
+        resposta = httpx.post(url, json={"solicitacao": solicitacao}, timeout=45)
+        if resposta.status_code in {302, 303}:
+            destino = resposta.headers.get("location", "")
+            endereco = urlparse(destino)
+            if endereco.scheme != "https" or endereco.netloc != "script.googleusercontent.com":
+                log.warning("Redirecionamento inesperado na resposta do Apps Script.")
+                raise _falha_envio()
+            resposta = httpx.get(destino, timeout=15)
+        resposta.raise_for_status()
+        confirmacao = resposta.json()
+        if not isinstance(confirmacao, dict) or confirmacao.get("ok") is not True:
+            log.warning("O Apps Script não confirmou o envio da fatura.")
+            raise _falha_envio()
+    except (httpx.HTTPError, ValueError) as error:
+        log.warning("Falha na comunicação com o Apps Script (%s).", type(error).__name__)
+        raise _falha_envio() from error
+    finally:
+        # Se o script já resgatou, a linha só retém o prazo contra cliques repetidos.
+        with connection() as conn:
+            pendente = conn.execute(
+                "DELETE FROM faturas_email WHERE codigo_hash = %s AND dados IS NOT NULL RETURNING usuario_id",
+                (codigo_hash,),
+            ).fetchone()
+    if pendente:
+        log.warning("O Apps Script confirmou o envio sem resgatar a fatura.")
+        raise _falha_envio()
+
+
+@router.post("/api/consumo/fatura/email/resgatar", include_in_schema=False)
+def resgatar_fatura_email(pedido: ResgateDeFatura, response: Response):
+    codigo_hash = sha256(pedido.solicitacao.encode("ascii")).digest()
+    with connection() as conn:
+        row = conn.execute(
+            """
+            WITH pedido AS (
+                SELECT usuario_id, dados
+                FROM faturas_email
+                WHERE codigo_hash = %s AND expira_em > clock_timestamp() AND dados IS NOT NULL
+                FOR UPDATE
+            )
+            UPDATE faturas_email AS fatura
+            SET dados = NULL
+            FROM pedido
+            WHERE fatura.usuario_id = pedido.usuario_id
+            RETURNING pedido.dados
+            """,
+            (codigo_hash,),
+        ).fetchone()
+    if not row:
+        raise HTTPException(404, detail={"code": "EMAIL_REQUEST_NOT_FOUND", "message": "Solicitação de envio indisponível."})
+    response.headers["Cache-Control"] = "no-store"
+    return success(row["dados"])
+
+
 def _enviar_brevo(chave: str, remetente: str, cliente: dict, fatura: dict, conteudo: dict):
     corpo = {
         "sender": {"name": "WellFlix (trabalho acadêmico)", "email": remetente},
@@ -312,11 +412,14 @@ def enviar_fatura(user: Atleta, mes: Annotated[str | None, Query(pattern=r"^\d{4
     if not configuracao:
         raise HTTPException(503, detail={"code": "EMAIL_DISABLED",
                                          "message": "O envio de e-mail não está configurado neste servidor."})
-    cliente = _dados_cliente(user["id"])
-    fatura = montar_fatura(UUID(user["id"]), mes)
+    usuario_id = UUID(user["id"])
+    cliente = _dados_cliente(usuario_id)
+    fatura = montar_fatura(usuario_id, mes)
     conteudo = _email_fatura(cliente, fatura)
     transporte, destino, remetente = configuracao
-    if transporte == "brevo":
+    if transporte == "apps_script":
+        _enviar_apps_script(destino, usuario_id, cliente, fatura, conteudo)
+    elif transporte == "brevo":
         _enviar_brevo(destino, remetente, cliente, fatura, conteudo)
     else:
         _enviar_smtp(destino, remetente, cliente, fatura, conteudo)
