@@ -16,7 +16,7 @@ function readSharedIds() {
 
 export default function Trails({ go, user, customTrails = [], trailsLoading, trailsError, deleteCustomTrail, removeVideoFromCustomTrail }) {
   const [shareNotice, setShareNotice] = useState("");
-  const [shareLink, setShareLink] = useState("");
+  const [sharing, setSharing] = useState(null);
   const [sharedPlaylist, setSharedPlaylist] = useState(readSharedIds);
   const [pendingDeletion, setPendingDeletion] = useState(null);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -34,7 +34,7 @@ export default function Trails({ go, user, customTrails = [], trailsLoading, tra
         await deleteCustomTrail(pendingDeletion.trail.id);
         setShareNotice("Trilha excluída.");
       }
-      setShareLink("");
+      setSharing(null);
       setPendingDeletion(null);
     } catch (error) {
       setActionError(error.message);
@@ -52,30 +52,33 @@ export default function Trails({ go, user, customTrails = [], trailsLoading, tra
     return () => { active = false; };
   }, []);
 
-  const shareTrail = async (trail) => {
+  const shareTrail = (trail) => {
     const shareUrl = new URL("/trilhas", window.location.origin);
     shareUrl.searchParams.set("playlist", JSON.stringify({ name: trail.name, videoIds: trail.videos.map((video) => video.id) }));
-    const shareData = { title: trail.name, text: `Confira minha trilha "${trail.name}" no WellFlix.`, url: shareUrl.toString() };
+    setSharing({ id: trail.id, title: trail.name, url: shareUrl.toString() });
+    setShareNotice("");
+  };
+
+  const copyShareLink = async () => {
     try {
-      if (navigator.share) {
-        await navigator.share(shareData);
-        setShareNotice(`Link de "${trail.name}" compartilhado.`);
-      } else {
-        setShareLink(shareData.url);
-        if (navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(shareData.url);
-          setShareNotice(`Link de "${trail.name}" copiado.`);
-        } else {
-          setShareNotice("Copie o link exibido para compartilhar a trilha.");
-        }
-      }
+      await navigator.clipboard.writeText(sharing.url);
+      setShareNotice(`Link de "${sharing.title}" copiado.`);
+    } catch {
+      setShareNotice("Selecione e copie o link exibido para compartilhar a trilha.");
+    }
+  };
+
+  const shareOnDevice = async () => {
+    try {
+      await navigator.share({ title: sharing.title, text: `Confira minha trilha "${sharing.title}" no WellFlix.`, url: sharing.url });
+      setShareNotice(`Link de "${sharing.title}" compartilhado.`);
     } catch (error) {
       if (error.name !== "AbortError") {
-        setShareLink(shareData.url);
-        setShareNotice("Não foi possível copiar automaticamente. Copie o link exibido.");
+        setShareNotice("O compartilhamento do aparelho falhou. Use Copiar link.");
       }
     }
   };
+  const canShareOnDevice = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
   return (
     <main className="wrap page trails-page">
@@ -97,7 +100,6 @@ export default function Trails({ go, user, customTrails = [], trailsLoading, tra
             <div><h2 id="my-trails-title">Suas trilhas</h2><p>Crie e organize suas trilhas a partir dos vídeos publicados.</p></div>
             {shareNotice && <span role="status">{shareNotice}</span>}
           </div>
-          {shareLink && <div className="custom-trail-share"><label htmlFor="custom-trail-share-link">Link compartilhável</label><div><input id="custom-trail-share-link" value={shareLink} readOnly onFocus={(event) => event.target.select()} /><button className="dark-button" onClick={() => navigator.clipboard?.writeText(shareLink)}>Copiar link</button></div></div>}
           {!user ? (
             <div className="custom-trails-empty"><p>Entre na sua conta de atleta para ver e criar suas trilhas.</p><button className="green" type="button" onClick={() => go("login")}>Entrar</button></div>
           ) : !user.roles?.includes("atleta") ? (
@@ -112,6 +114,16 @@ export default function Trails({ go, user, customTrails = [], trailsLoading, tra
                     <button className="dark-button" type="button" aria-label={`Excluir trilha ${trail.name}`} onClick={() => { setActionError(""); setPendingDeletion({ trail }); }}><Trash2 size={15} /> Excluir trilha</button>
                   </div>
                 </div>
+                {sharing?.id === trail.id && (
+                  <div className="custom-trail-share">
+                    <label htmlFor="custom-trail-share-link">Link compartilhável</label>
+                    <div>
+                      <input id="custom-trail-share-link" value={sharing.url} readOnly onFocus={(event) => event.target.select()} />
+                      <button className="dark-button" type="button" onClick={copyShareLink}>Copiar link</button>
+                    </div>
+                    {canShareOnDevice && <button className="dark-button" type="button" onClick={shareOnDevice}>Compartilhar pelo aparelho</button>}
+                  </div>
+                )}
                 {trail.videos.length ? <div className="custom-trail-videos">{trail.videos.map((video, index) => <div className="custom-trail-video" key={video.id}>
                   <button type="button" className="trail-episode" onClick={() => go("detalhe", video)}><span className="trail-episode-image"><img src={video[3]} alt="" /><b>{video[2]}</b><i>{index + 1}</i></span><strong>{video[0]}</strong></button>
                   <button className="dark-button" type="button" aria-label={`Remover ${video[0]} da trilha ${trail.name}`} onClick={() => { setActionError(""); setPendingDeletion({ trail, video }); }}><Trash2 size={14} /> Remover vídeo</button>
