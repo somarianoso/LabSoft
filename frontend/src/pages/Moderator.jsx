@@ -104,14 +104,14 @@ export default function Moderator({ go, user }) {
                 <div className="review-content">
                   <div className="review-title"><h3>{item.title}</h3><span>{item.duration}</span></div>
                   <p><strong>{item.professional}</strong><ShieldCheck size={12} /><i>•</i><b>{item.category}</b><i>•</i> {item.date}</p>
-                  <div className="review-actions">
-                    <button className="preview" aria-label={`Pré-visualizar ${item.title}`} onClick={() => item.status === "publicado" ? go("detalhe", { id: item.id }) : setPreview(item)}><CirclePlay size={16} /></button>
-                    {activeTab === "pending" && <>
-                      <button className="reject" onClick={() => decide(item, "rejeitado")}><X size={13} /> Rejeitar</button>
-                      <button className="approve" onClick={() => decide(item, "aprovado")}><Check size={13} /> Aprovar</button>
-                    </>}
-                    {activeTab === "published" && <button className="reject" onClick={() => archive(item)}>Arquivar</button>}
-                  </div>
+                </div>
+                <div className="review-actions">
+                  <button className="preview" aria-label={`Pré-visualizar ${item.title}`} onClick={() => item.status === "publicado" ? go("detalhe", { id: item.id }) : setPreview(item)}><CirclePlay size={16} /></button>
+                  {activeTab === "pending" && <>
+                    <button className="reject" onClick={() => decide(item, "rejeitado")}><X size={13} /> Rejeitar</button>
+                    <button className="approve" onClick={() => decide(item, "aprovado")}><Check size={13} /> Aprovar</button>
+                  </>}
+                  {activeTab === "published" && <button className="reject" onClick={() => archive(item)}>Arquivar</button>}
                 </div>
               </article>
             ))}
