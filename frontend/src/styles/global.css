@@ -1209,28 +1209,11 @@ textarea:focus-visible {
 .plans > p {
   margin: 0 auto;
 }
-.billing {
-  display: inline-flex;
-  background: var(--surface);
-  border-radius: 18px;
-  padding: 3px;
-  margin: 18px;
-}
-.billing button {
-  background: transparent;
-  color: var(--text-2);
-  padding: 8px 14px;
-  border-radius: 15px;
-  font-size: 12px;
-}
-.billing button:first-child {
-  background: var(--surface-3);
-  color: var(--text);
-}
 .plan-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 20px;
+  margin-top: 24px;
   text-align: left;
 }
 .plan {

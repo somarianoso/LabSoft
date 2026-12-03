@@ -18,10 +18,6 @@ export default function Plans({ go }) {
         Conteúdo certificado, novos vídeos toda semana e liberdade para mudar de
         plano quando quiser.
       </p>
-      <div className="billing">
-        <button>Mensal</button>
-        <button>Anual · -20%</button>
-      </div>
       <div className="plan-grid">
         {plans.map((plan, i) => (
           <article
