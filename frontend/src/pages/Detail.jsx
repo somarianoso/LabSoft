@@ -53,7 +53,7 @@ export default function Detail({
   const [myBackendRating, setMyBackendRating] = useState(undefined);
   const [ratingSummary, setRatingSummary] = useState(null);
   const [ratingBusy, setRatingBusy] = useState(false);
-  const isAthlete = role === "atleta";
+  const isAthlete = role === "atleta" && Boolean(user?.accessToken) && user.roles?.includes("atleta");
   const token = isAthlete ? user?.accessToken : null;
   const [resumeAt, setResumeAt] = useState(0);
   const refreshSuggestions = useCallback(() => {
@@ -102,15 +102,15 @@ export default function Detail({
   }, [video?.id, token, user?.accessToken, role]);
 
   useEffect(() => {
-    if (!selectedVideo?.id || !user?.accessToken || role !== "atleta") return;
+    if (!selectedVideo?.id || !token) return;
     let active = true;
     setRatingBusy(true);
-    getMyVideoRating(selectedVideo.id, user.accessToken)
+    getMyVideoRating(selectedVideo.id, token)
       .then((rating) => active && setMyBackendRating(rating?.gostou ?? null))
       .catch(() => {})
       .finally(() => { if (active) setRatingBusy(false); });
     return () => { active = false; };
-  }, [selectedVideo?.id, user?.accessToken, role]);
+  }, [selectedVideo?.id, token]);
 
   const submitComment = async (event) => {
     event.preventDefault();
@@ -270,7 +270,7 @@ export default function Detail({
             : "Este vídeo ainda não tem avaliações."}
         </p>
         <h2>Comentários {comments.length}</h2>
-        {user?.accessToken && role === "atleta" && (
+        {isAthlete && (
           <form className="comment-form" onSubmit={submitComment}>
             <label htmlFor="video-comment">Deixe seu comentário</label>
             <textarea
