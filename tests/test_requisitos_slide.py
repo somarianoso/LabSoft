@@ -9,6 +9,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import psycopg
+import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
@@ -77,7 +78,9 @@ class FaturaTest(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("SMTP_HOST", None)
             os.environ.pop("BREVO_API_KEY", None)
+            fatura = self.client.get("/api/consumo/me/fatura?mes=2026-12").json()["data"]
             resposta = self.client.post("/api/consumo/me/fatura/email")
+        self.assertFalse(fatura["envio_email_disponivel"])
         self.assertEqual(resposta.status_code, 503)
         self.assertEqual(resposta.json()["error"]["code"], "EMAIL_DISABLED")
 
@@ -97,8 +100,12 @@ class FaturaTest(unittest.TestCase):
         with patch.dict(os.environ, {"BREVO_API_KEY": "chave", "EMAIL_REMETENTE": "wellflix@teste"}), \
                 patch.object(cobranca, "_dados_cliente", return_value={"nome_completo": "Bia", "email": "bia@teste"}), \
                 patch.object(cobranca.httpx, "post") as post:
-            post.return_value.status_code = 201
+            post.return_value = httpx.Response(
+                201, json={"messageId": "<fatura@teste>"}, request=httpx.Request("POST", "https://api.brevo.com/v3/smtp/email"),
+            )
+            fatura = self.client.get("/api/consumo/me/fatura?mes=2026-12").json()["data"]
             resposta = self.client.post("/api/consumo/me/fatura/email?mes=2026-12").json()["data"]
+        self.assertTrue(fatura["envio_email_disponivel"])
         corpo = post.call_args.kwargs["json"]
         self.assertEqual(resposta["enviado_para"], "bia@teste")
         self.assertEqual(post.call_args.kwargs["headers"], {"api-key": "chave"})
@@ -107,6 +114,22 @@ class FaturaTest(unittest.TestCase):
         self.assertIn("NÃO PAGUE", corpo["htmlContent"])
         self.assertIn("LabSoft", corpo["textContent"])
         self.assertEqual(corpo["attachment"][0]["name"], "qrcode-pix-demonstrativo.png")
+
+    def test_email_sem_confirmacao_do_provedor_retorna_falha(self):
+        request = httpx.Request("POST", "https://api.brevo.com/v3/smtp/email")
+        for response in (httpx.Response(401, request=request), httpx.Response(201, json={}, request=request),
+                         httpx.ReadTimeout("tempo excedido", request=request)):
+            with self.subTest(response=response), \
+                    patch.dict(os.environ, {"BREVO_API_KEY": "chave", "EMAIL_REMETENTE": "wellflix@teste"}), \
+                    patch.object(cobranca, "_dados_cliente", return_value={"nome_completo": "Bia", "email": "bia@teste"}), \
+                    patch.object(cobranca.httpx, "post") as post:
+                if isinstance(response, Exception):
+                    post.side_effect = response
+                else:
+                    post.return_value = response
+                result = self.client.post("/api/consumo/me/fatura/email?mes=2026-12")
+                self.assertEqual(result.status_code, 502)
+                self.assertEqual(result.json()["error"]["code"], "EMAIL_FAILED")
 
 
 @unittest.skipUnless(os.getenv("WELLFLIX_TEST_DATABASE_URL"), "Requer banco de teste PostgreSQL")

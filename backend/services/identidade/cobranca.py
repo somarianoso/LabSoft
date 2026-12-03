@@ -20,6 +20,7 @@ Outras (opcionais):
 import base64
 import html
 import io
+import logging
 import os
 import smtplib
 import ssl
@@ -39,6 +40,7 @@ from backend.services.shared.config import success
 from backend.services.shared.database import connection_factory
 
 router = APIRouter()
+log = logging.getLogger("wellflix.email")
 connection = connection_factory("identidade")
 Atleta = Annotated[dict, Depends(require_role("atleta"))]
 BRASIL = ZoneInfo("America/Sao_Paulo")
@@ -199,10 +201,26 @@ def _publico(fatura: dict) -> dict:
     return {**fatura, "pix": {k: v for k, v in fatura["pix"].items() if not k.startswith("_")}}
 
 
+def _configuracao_email() -> tuple[str, str, str] | None:
+    chave_brevo = os.getenv("BREVO_API_KEY", "").strip()
+    remetente_smtp = os.getenv("SMTP_REMETENTE", "").strip()
+    remetente_brevo = os.getenv("EMAIL_REMETENTE", "").strip() or remetente_smtp
+    if chave_brevo and remetente_brevo:
+        return "brevo", chave_brevo, remetente_brevo
+
+    host_smtp = os.getenv("SMTP_HOST", "").strip()
+    remetente_smtp = remetente_smtp or os.getenv("SMTP_USUARIO", "").strip()
+    if host_smtp and remetente_smtp:
+        return "smtp", host_smtp, remetente_smtp
+    return None
+
+
 @router.get("/api/consumo/me/fatura", summary="Minha fatura do mês (boleto e Pix com o consumo)")
 def minha_fatura(user: Atleta, response: Response, mes: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$")] = None):
     response.headers["Cache-Control"] = "no-store"
-    return success(_publico(montar_fatura(UUID(user["id"]), mes)))
+    dados = _publico(montar_fatura(UUID(user["id"]), mes))
+    dados["envio_email_disponivel"] = _configuracao_email() is not None
+    return success(dados)
 
 
 def _reais(centavos: int) -> str:
@@ -239,12 +257,12 @@ def _email_fatura(cliente: dict, fatura: dict) -> dict:
     return {"assunto": assunto, "texto": texto, "html": corpo}
 
 
-def _enviar_brevo(chave: str, cliente: dict, fatura: dict, conteudo: dict):
-    remetente = os.getenv("EMAIL_REMETENTE") or os.getenv("SMTP_REMETENTE")
-    if not remetente:
-        raise HTTPException(503, detail={"code": "EMAIL_DISABLED",
-                                         "message": "Falta EMAIL_REMETENTE para enviar o e-mail."})
-    resposta = httpx.post("https://api.brevo.com/v3/smtp/email", timeout=20, headers={"api-key": chave}, json={
+def _falha_envio():
+    return HTTPException(502, detail={"code": "EMAIL_FAILED", "message": "Não foi possível enviar a fatura por e-mail agora."})
+
+
+def _enviar_brevo(chave: str, remetente: str, cliente: dict, fatura: dict, conteudo: dict):
+    corpo = {
         "sender": {"name": "WellFlix (trabalho acadêmico)", "email": remetente},
         "to": [{"email": cliente["email"], "name": cliente["nome_completo"]}],
         "subject": conteudo["assunto"],
@@ -252,15 +270,26 @@ def _enviar_brevo(chave: str, cliente: dict, fatura: dict, conteudo: dict):
         "htmlContent": conteudo["html"].replace("{qr}", "QR code do Pix em anexo (qrcode-pix-demonstrativo.png)."),
         "attachment": [{"name": "qrcode-pix-demonstrativo.png",
                         "content": base64.b64encode(fatura["pix"]["_qr_png"]).decode()}],
-    })
-    if resposta.status_code >= 300:
-        raise HTTPException(502, detail={"code": "EMAIL_FAILED", "message": "Não foi possível enviar o e-mail agora."})
+    }
+    try:
+        resposta = httpx.post("https://api.brevo.com/v3/smtp/email", timeout=20, headers={"api-key": chave}, json=corpo)
+        resposta.raise_for_status()
+        confirmacao = resposta.json()
+    except httpx.HTTPStatusError as error:
+        log.warning("Brevo recusou o envio da fatura (HTTP %s).", error.response.status_code)
+        raise _falha_envio() from error
+    except (httpx.RequestError, ValueError) as error:
+        log.warning("Falha na comunicação com a Brevo (%s).", type(error).__name__)
+        raise _falha_envio() from error
+    if resposta.status_code != 201 or not isinstance(confirmacao, dict) or not confirmacao.get("messageId"):
+        log.warning("Brevo respondeu sem confirmar o envio da fatura (HTTP %s).", resposta.status_code)
+        raise _falha_envio()
 
 
-def _enviar_smtp(host: str, cliente: dict, fatura: dict, conteudo: dict):
+def _enviar_smtp(host: str, remetente: str, cliente: dict, fatura: dict, conteudo: dict):
     mensagem = EmailMessage()
     mensagem["Subject"] = conteudo["assunto"]
-    mensagem["From"] = os.getenv("SMTP_REMETENTE") or os.getenv("SMTP_USUARIO")
+    mensagem["From"] = remetente
     mensagem["To"] = cliente["email"]
     mensagem.set_content(conteudo["texto"])
     mensagem.add_alternative(conteudo["html"].replace(
@@ -272,21 +301,23 @@ def _enviar_smtp(host: str, cliente: dict, fatura: dict, conteudo: dict):
             if os.getenv("SMTP_USUARIO"):
                 smtp.login(os.getenv("SMTP_USUARIO"), os.getenv("SMTP_SENHA", ""))
             smtp.send_message(mensagem)
-    except (smtplib.SMTPException, OSError):
-        raise HTTPException(502, detail={"code": "EMAIL_FAILED", "message": "Não foi possível enviar o e-mail agora."})
+    except (smtplib.SMTPException, OSError, ValueError) as error:
+        log.warning("Falha no envio da fatura por SMTP (%s).", type(error).__name__)
+        raise _falha_envio() from error
 
 
 @router.post("/api/consumo/me/fatura/email", summary="Enviar minha fatura por e-mail (demonstrativa, não pagar)")
 def enviar_fatura(user: Atleta, mes: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$")] = None):
-    chave_brevo, host = os.getenv("BREVO_API_KEY"), os.getenv("SMTP_HOST")
-    if not chave_brevo and not host:
+    configuracao = _configuracao_email()
+    if not configuracao:
         raise HTTPException(503, detail={"code": "EMAIL_DISABLED",
                                          "message": "O envio de e-mail não está configurado neste servidor."})
     cliente = _dados_cliente(user["id"])
     fatura = montar_fatura(UUID(user["id"]), mes)
     conteudo = _email_fatura(cliente, fatura)
-    if chave_brevo:
-        _enviar_brevo(chave_brevo, cliente, fatura, conteudo)
+    transporte, destino, remetente = configuracao
+    if transporte == "brevo":
+        _enviar_brevo(destino, remetente, cliente, fatura, conteudo)
     else:
-        _enviar_smtp(host, cliente, fatura, conteudo)
+        _enviar_smtp(destino, remetente, cliente, fatura, conteudo)
     return success({"enviado_para": cliente["email"], "mes": fatura["mes"]})

@@ -20,6 +20,7 @@ function lastMonths(count = 6) {
 // Requisito 6 do slide: boleto com o consumo, QR code e envio por e-mail.
 // Demonstrativo: o banco e a chave Pix não existem, nada é cobrado de verdade.
 const ACADEMIC_NOTICE = "NÃO PAGUE: esta fatura é apenas uma demonstração do WellFlix, um trabalho acadêmico da disciplina de LabSoft. O boleto e o Pix não são reais e nenhum valor é cobrado.";
+const EMAIL_DISABLED = "O envio de e-mail ainda não está configurado no WellFlix.";
 
 export default function Invoice({ token, email }) {
   const months = lastMonths();
@@ -49,13 +50,7 @@ export default function Invoice({ token, email }) {
     }
   };
 
-  const summary = invoice && [
-    `WellFlix · fatura de consumo ${invoice.mes}`,
-    `Valor: ${brl.format(invoice.valor_centavos / 100)} · vencimento ${invoice.boleto.vencimento}`,
-    `Boleto (linha digitável): ${invoice.boleto.linha_digitavel}`,
-    `Pix copia e cola: ${invoice.pix.copia_e_cola}`,
-    ACADEMIC_NOTICE,
-  ].join("\n\n");
+  const emailUnavailable = invoice?.envio_email_disponivel === false;
 
   const download = () => {
     const html = `<!doctype html><meta charset="utf-8"><title>Fatura WellFlix ${invoice.mes}</title>
@@ -78,11 +73,12 @@ export default function Invoice({ token, email }) {
     setNotice(null);
     try {
       const result = await sendMyInvoiceByEmail(token, month);
-      setNotice({ error: false, message: `Fatura enviada para ${result.enviado_para}.` });
+      setNotice({ error: false, message: `Fatura encaminhada para ${result.enviado_para}.` });
     } catch (err) {
-      // Sem servidor de e-mail configurado: abre o e-mail do próprio usuário já preenchido.
-      setNotice({ error: true, message: `${err.message} Abrimos seu aplicativo de e-mail com a fatura preenchida.` });
-      window.location.href = `mailto:${email || ""}?subject=${encodeURIComponent(`[NÃO PAGAR · trabalho acadêmico LabSoft] Fatura WellFlix ${invoice.mes}`)}&body=${encodeURIComponent(summary)}`;
+      const message = err.code === "EMAIL_DISABLED" ? EMAIL_DISABLED
+        : err.code === "EMAIL_FAILED" ? "Não foi possível enviar a fatura por e-mail agora. Tente novamente em instantes."
+        : err.message;
+      setNotice({ error: true, message });
     } finally {
       setSending(false);
     }
@@ -92,7 +88,7 @@ export default function Invoice({ token, email }) {
     <div className="invoice">
       <div className="invoice-head">
         <label>Mês
-          <select value={month} onChange={(event) => setMonth(event.target.value)}>
+          <select value={month} onChange={(event) => setMonth(event.target.value)} disabled={sending}>
             {months.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
           </select>
         </label>
@@ -141,11 +137,13 @@ export default function Invoice({ token, email }) {
         </div>
 
         <div className="invoice-actions">
-          <button type="button" className="green" onClick={sendEmail} disabled={sending}>
+          <button type="button" className="green" onClick={sendEmail} disabled={sending || emailUnavailable}
+            aria-describedby={emailUnavailable ? "invoice-email-unavailable" : undefined}>
             <Mail size={15} /> {sending ? "Enviando…" : `Enviar por e-mail${email ? ` para ${email}` : ""}`}
           </button>
           <button type="button" className="dark-button" onClick={download}><Download size={15} /> Baixar fatura</button>
         </div>
+        {emailUnavailable && <p id="invoice-email-unavailable" role="status">{EMAIL_DISABLED}</p>}
         {notice && <p role={notice.error ? "alert" : "status"}>{notice.message}</p>}
       </>}
     </div>

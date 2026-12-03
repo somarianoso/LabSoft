@@ -49,10 +49,10 @@ export async function apiRequest(service, path, { method = "GET", body, token, s
       window.dispatchEvent(new Event(sessionExpiredEvent));
       throw new Error("Sua sessão expirou. Entre novamente.");
     }
-    if (response.status >= 500 || code === "SERVICE_UNAVAILABLE" || code === "UPSTREAM_ERROR") {
-      throw new Error(unavailableMessage);
-    }
-    throw new Error(result?.error?.message || "Não foi possível concluir a solicitação.");
+    const message = response.status >= 500 || code === "SERVICE_UNAVAILABLE" || code === "UPSTREAM_ERROR"
+      ? unavailableMessage
+      : result?.error?.message || "Não foi possível concluir a solicitação.";
+    throw Object.assign(new Error(message), { code });
   }
   if (!result || !Object.hasOwn(result, "data")) {
     throw new Error(unavailableMessage);
