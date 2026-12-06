@@ -3,7 +3,6 @@ import { Copy, Download, Mail, ReceiptText } from "lucide-react";
 import { getMyInvoice, sendMyInvoiceByEmail } from "../services/wellflix.js";
 
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-const precise = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 4 });
 const day = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeZone: "UTC" });
 
 function lastMonths(count = 6) {
@@ -17,27 +16,29 @@ function lastMonths(count = 6) {
   });
 }
 
-// Requisito 6 do slide: boleto com o consumo, QR code e envio por e-mail.
 // Demonstrativo: o banco e a chave Pix não existem, nada é cobrado de verdade.
 const ACADEMIC_NOTICE = "NÃO PAGUE: esta fatura é apenas uma demonstração do WellFlix, um trabalho acadêmico da disciplina de LabSoft. O boleto e o Pix não são reais e nenhum valor é cobrado.";
 const EMAIL_DISABLED = "O envio de e-mail ainda não está configurado no WellFlix.";
 
-export default function Invoice({ token, email }) {
+export default function Invoice({ token, email, go }) {
   const months = lastMonths();
   const [month, setMonth] = useState(months[0].value);
   const [invoice, setInvoice] = useState(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     setInvoice(null);
-    setError("");
+    setError(null);
     setNotice(null);
     getMyInvoice(token, month, controller.signal)
-      .then((data) => !controller.signal.aborted && setInvoice(data))
-      .catch((err) => !controller.signal.aborted && setError(err.message));
+      .then((data) => {
+        if (!data?.nome_plano) throw new Error("Não foi possível consultar a mensalidade agora. Tente novamente em instantes.");
+        if (!controller.signal.aborted) setInvoice(data);
+      })
+      .catch((err) => !controller.signal.aborted && setError(err));
     return () => controller.abort();
   }, [token, month]);
 
@@ -51,13 +52,16 @@ export default function Invoice({ token, email }) {
   };
 
   const emailUnavailable = invoice?.envio_email_disponivel === false;
+  const noPlan = error?.code === "NO_INVOICE_PLAN";
 
   const download = () => {
+    const plan = document.createElement("span");
+    plan.textContent = invoice.nome_plano;
     const html = `<!doctype html><meta charset="utf-8"><title>Fatura WellFlix ${invoice.mes}</title>
 <body style="font-family:Arial,sans-serif;max-width:720px;margin:24px auto;color:#13201a">
 <p style="border:2px solid #b45309;background:#fef3c7;color:#78350f;padding:12px 14px;border-radius:10px"><strong>${ACADEMIC_NOTICE}</strong></p>
-<h1>WellFlix · fatura de consumo ${invoice.mes}</h1>
-<p><strong>${brl.format(invoice.valor_centavos / 100)}</strong> · vencimento ${invoice.boleto.vencimento}</p>
+<h1>WellFlix · mensalidade do plano ${invoice.mes}</h1>
+<p>Plano ${plan.innerHTML} · <strong>${brl.format(invoice.valor_centavos / 100)}</strong> · vencimento ${invoice.boleto.vencimento}</p>
 <h2>Boleto</h2><p style="font-family:monospace;font-size:16px">${invoice.boleto.linha_digitavel}</p>${invoice.boleto.barras_svg}
 <h2>Pix</h2><div style="width:220px">${invoice.pix.qr_svg}</div>
 <p style="font-family:monospace;font-size:12px;word-break:break-all">${invoice.pix.copia_e_cola}</p>
@@ -98,25 +102,18 @@ export default function Invoice({ token, email }) {
         <strong>Não pague esta fatura.</strong> O WellFlix é um trabalho acadêmico da disciplina de LabSoft:
         o boleto e o Pix são apenas demonstrações e nenhum valor é cobrado. O aviso também vai no e-mail.
       </p>
-      {error && <p role="alert">{error}</p>}
-      {!invoice && !error && <p role="status">Calculando seu consumo…</p>}
-      {invoice && <>
+      {error && <p role={noPlan ? "status" : "alert"}>{error.message}</p>}
+      {noPlan && month === months[0].value && <button type="button" className="dark-button" onClick={() => go("planos")}>Ver planos</button>}
+      {!invoice && !error && <p role="status">Consultando a mensalidade do plano…</p>}
+      {invoice?.mes === month && <>
         <div className="invoice-total">
           <ReceiptText size={22} aria-hidden="true" />
           <div>
-            <span>Total do consumo</span>
+            <span>Mensalidade do plano {invoice.nome_plano}</span>
             <strong>{brl.format(invoice.valor_centavos / 100)}</strong>
             <small>Vencimento em {day.format(new Date(`${invoice.boleto.vencimento}T12:00:00Z`))}</small>
           </div>
         </div>
-        <ul className="invoice-items">
-          {invoice.itens.map((item) => <li key={item.descricao}>
-            <span>{item.descricao}<small>{item.detalhe}</small></span>
-            <strong>{precise.format(item.microrreais / 1_000_000)}</strong>
-          </li>)}
-        </ul>
-        {invoice.servicos_indisponiveis.length > 0 && <p role="alert">Parte do consumo não pôde ser consultada agora e não entrou no valor.</p>}
-
         <div className="invoice-methods">
           <section aria-labelledby="invoice-boleto">
             <h3 id="invoice-boleto">Boleto</h3>

@@ -1,7 +1,6 @@
-"""Cobrança do consumo (requisito 6 do slide: "Boleto com consumo", "QR code",
-"Enviar o boleto ou QR code por e-mail").
+"""Fatura demonstrativa da mensalidade do plano do atleta.
 
-Gera, com o valor do consumo do mês, um boleto no padrão FEBRABAN (código de
+Gera, com o valor mensal do plano, um boleto no padrão FEBRABAN (código de
 barras de 44 posições, linha digitável e dígitos verificadores) e um Pix
 "copia e cola" no padrão BR Code do Banco Central, com o QR code. Tudo é
 DEMONSTRATIVO: o banco "999" e a chave Pix não existem, então nada é pago
@@ -40,7 +39,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from backend.services.identidade.administracao import apurar_consumo
+from backend.services.shared import clients
 from backend.services.shared.auth import require_role
 from backend.services.shared.config import success
 from backend.services.shared.database import connection_factory
@@ -170,34 +169,36 @@ def _periodo(mes: str | None):
     return inicio_local, para_utc(inicio_local), para_utc(fim_local), fim_local
 
 
-def _plural(quantidade: int, singular: str, plural: str) -> str:
-    return f"{quantidade} {singular if quantidade == 1 else plural}"
-
-
-def montar_fatura(cliente_id: UUID, mes: str | None) -> dict:
+def montar_fatura(user: dict, mes: str | None) -> dict:
     inicio_local, inicio, fim, fim_local = _periodo(mes)
-    consumo = apurar_consumo(cliente_id, inicio, min(fim, datetime.now(timezone.utc)))
-    # microrreais -> centavos, arredondando para cima (cobrança nunca é menor que o consumo)
-    valor_centavos = -(-consumo["custo_total_microrreais"] // 10_000)
+    hoje = datetime.now(BRASIL).date()
+    mes_atual = hoje.replace(day=1)
+    if inicio_local > mes_atual:
+        raise HTTPException(422, detail={"code": "INVALID_MONTH", "message": "Escolha o mês atual ou anterior."})
+
+    if inicio_local == mes_atual:
+        plano = clients.call("conta", "GET", "/api/assinaturas/atual", caller="identidade", user_token=user["token"])
+    else:
+        plano = clients.call(
+            "conta", "GET", "/api/assinaturas/mensalidade", caller="identidade", user_token=user["token"],
+            params={"inicio": inicio.isoformat(), "fim": fim.isoformat()},
+        )
+    if plano is None:
+        raise HTTPException(404, detail={"code": "NO_INVOICE_PLAN", "message": "Você não tem um plano para o mês selecionado."})
+
+    cliente_id = UUID(user["id"])
+    valor_centavos = plano["preco_mensal_centavos"]
     referencia = f"{inicio_local:%Y%m}"
     nosso_numero = f"{referencia}{cliente_id.int % 10**17:017d}"
-    vencimento = max(fim_local + timedelta(days=9), datetime.now(BRASIL).date() + timedelta(days=3))
+    vencimento = max(fim_local + timedelta(days=9), hoje + timedelta(days=3))
     pix = gerar_pix(valor_centavos, f"WF{referencia}{cliente_id.hex[:12]}".upper())
-    videos = consumo["videos"]
     return {
         "mes": f"{inicio_local:%Y-%m}",
+        "nome_plano": plano["nome_plano"],
         "valor_centavos": valor_centavos,
-        "itens": [
-            {"descricao": "Consumo de vídeo (parcial e completo)",
-             "detalhe": (_plural(videos['totais']['completos'], "completo", "completos") + ", "
-                         + _plural(videos['totais']['parciais'], "parcial", "parciais")
-                         if videos else "indisponível no momento"),
-             "microrreais": videos["totais"]["custo_microrreais"] if videos else 0},
-            {"descricao": "Uso do serviço computacional",
-             "detalhe": _plural(sum(item['requisicoes'] for item in consumo['resumo']), "operação", "operações"),
-             "microrreais": sum(item["custo_microrreais"] for item in consumo["resumo"])},
-        ],
-        "servicos_indisponiveis": consumo["servicos_indisponiveis"],
+        # Compatibilidade com o frontend anterior durante a implantação.
+        "itens": [],
+        "servicos_indisponiveis": [],
         "boleto": gerar_boleto(valor_centavos, vencimento, nosso_numero),
         "pix": pix,
         "demonstrativo": True,
@@ -233,10 +234,10 @@ def _configuracao_email() -> tuple[str, str, str] | None:
     return None
 
 
-@router.get("/api/consumo/me/fatura", summary="Minha fatura do mês (boleto e Pix com o consumo)")
+@router.get("/api/consumo/me/fatura", summary="Minha fatura do mês (boleto e Pix com a mensalidade do plano)")
 def minha_fatura(user: Atleta, response: Response, mes: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$")] = None):
     response.headers["Cache-Control"] = "no-store"
-    dados = _publico(montar_fatura(UUID(user["id"]), mes))
+    dados = _publico(montar_fatura(user, mes))
     dados["envio_email_disponivel"] = _configuracao_email() is not None
     return success(dados)
 
@@ -253,10 +254,11 @@ ASSUNTO_AVISO = "[NÃO PAGAR · trabalho acadêmico LabSoft]"
 def _email_fatura(cliente: dict, fatura: dict) -> dict:
     """Assunto, texto e HTML do e-mail, sempre com o aviso de que não deve ser pago."""
     nome = html.escape(cliente["nome_completo"])
+    plano = fatura["nome_plano"]
     valor = _reais(fatura["valor_centavos"])
-    assunto = f"{ASSUNTO_AVISO} WellFlix · fatura de consumo {fatura['mes']} ({valor})"
+    assunto = f"{ASSUNTO_AVISO} WellFlix · mensalidade do plano {fatura['mes']} ({valor})"
     texto = (f"{AVISO_ACADEMICO}\n\n"
-             f"Olá, {cliente['nome_completo']}!\n\nFatura de consumo de {fatura['mes']}: "
+             f"Olá, {cliente['nome_completo']}!\n\nMensalidade do plano {plano} de {fatura['mes']}: "
              f"{valor} (vencimento {fatura['boleto']['vencimento']}).\n\n"
              f"Boleto (linha digitável): {fatura['boleto']['linha_digitavel']}\n\n"
              f"Pix copia e cola: {fatura['pix']['copia_e_cola']}\n\n"
@@ -265,8 +267,8 @@ def _email_fatura(cliente: dict, fatura: dict) -> dict:
                   f'border-radius:10px;font-size:15px;margin:0 0 18px"><strong>⚠️ {html.escape(AVISO_ACADEMICO)}</strong></div>')
     corpo = f"""<html><body style="font-family:Arial,sans-serif;color:#13201a">
 {aviso_html}
-<h2 style="color:#15803d">WellFlix · fatura de consumo {fatura['mes']}</h2>
-<p>Olá, {nome}! Valor: <strong>{valor}</strong>, vencimento {fatura['boleto']['vencimento']}.</p>
+<h2 style="color:#15803d">WellFlix · mensalidade do plano {fatura['mes']}</h2>
+<p>Olá, {nome}! Plano {html.escape(plano)}: <strong>{valor}</strong>, vencimento {fatura['boleto']['vencimento']}.</p>
 <h3>Boleto (demonstrativo)</h3><p style="font-family:monospace;font-size:15px">{fatura['boleto']['linha_digitavel']}</p>
 <h3>Pix (demonstrativo)</h3><p>{{qr}}</p>
 <p style="font-family:monospace;font-size:12px;word-break:break-all">{fatura['pix']['copia_e_cola']}</p>
@@ -414,7 +416,7 @@ def enviar_fatura(user: Atleta, mes: Annotated[str | None, Query(pattern=r"^\d{4
                                          "message": "O envio de e-mail não está configurado neste servidor."})
     usuario_id = UUID(user["id"])
     cliente = _dados_cliente(usuario_id)
-    fatura = montar_fatura(usuario_id, mes)
+    fatura = montar_fatura(user, mes)
     conteudo = _email_fatura(cliente, fatura)
     transporte, destino, remetente = configuracao
     if transporte == "apps_script":

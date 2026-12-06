@@ -25,7 +25,7 @@ ENV_TESTE = {
     "AUTH_TOKEN_SECRET": "segredo-de-teste-com-mais-de-32-bytes!!",
     "RENDER_EXTERNAL_HOSTNAME": cobranca.HOST_IDENTIDADE_PRODUCAO,
 }
-ROTA_ENVIO = "/api/consumo/me/fatura/email?mes=2026-12"
+ROTA_ENVIO = "/api/consumo/me/fatura/email?mes=2024-12"
 ROTA_RESGATE = "/api/consumo/fatura/email/resgatar"
 REDIRECIONAMENTO = "https://script.googleusercontent.com/macros/echo?teste=1"
 
@@ -51,8 +51,8 @@ class FaturasAppsScriptTest(unittest.TestCase):
             )
         self.enterContext(patch.dict(os.environ, ENV_TESTE))
         self.enterContext(patch.object(cobranca, "connection", self.connection))
-        self.enterContext(patch.object(cobranca, "apurar_consumo", return_value={
-            "custo_total_microrreais": 0, "servicos_indisponiveis": [], "resumo": [], "videos": None,
+        self.enterContext(patch.object(cobranca.clients, "call", return_value={
+            "nome_plano": "Básico", "preco_mensal_centavos": 2900,
         }))
         app = FastAPI()
         app.include_router(cobranca.router)
@@ -80,6 +80,9 @@ class FaturasAppsScriptTest(unittest.TestCase):
             self.assertEqual(conteudo["email"], self.email)
             self.assertIn("NÃO PAGAR", conteudo["assunto"])
             self.assertIn("NÃO PAGUE", conteudo["texto"])
+            self.assertIn("Mensalidade do plano Básico", conteudo["texto"])
+            self.assertIn("R$ 29,00", conteudo["texto"])
+            self.assertIn("540529.00", conteudo["texto"])
             self.assertTrue(base64.b64decode(conteudo["qr_png_base64"]).startswith(b"\x89PNG"))
             return httpx.Response(302, headers={"Location": REDIRECIONAMENTO})
 
@@ -88,7 +91,7 @@ class FaturasAppsScriptTest(unittest.TestCase):
                 patch.object(cobranca.httpx, "get", return_value=resposta_google) as ler_confirmacao:
             resposta = self.client.post(ROTA_ENVIO, headers=self.headers, json={"email": "outra-pessoa@example.test"})
             self.assertEqual(resposta.status_code, 200, resposta.text)
-            self.assertEqual(resposta.json()["data"], {"enviado_para": self.email, "mes": "2026-12"})
+            self.assertEqual(resposta.json()["data"], {"enviado_para": self.email, "mes": "2024-12"})
             repetida = self.client.post(ROTA_ENVIO, headers=self.headers)
             self.assertEqual(repetida.status_code, 429)
             script.assert_called_once()

@@ -140,11 +140,7 @@ export default function AthleteProfile({ token, go, updateSessionName }) {
       </section>}
       {tab === "fatura" && <section className="profile-card" aria-labelledby="profile-invoice">
         <h2 id="profile-invoice">Minha fatura</h2>
-        <h3>Plano atual</h3>
-        <CurrentPlan subscription={subscription} error={subscriptionError} go={go} />
-        <h3>Consumo do mês</h3>
-        <p className="profile-note">O total de consumo considera os vídeos assistidos e o uso do serviço. A mensalidade do plano aparece acima para consulta.</p>
-        <Invoice token={token} email={profile?.email} />
+        <Invoice token={token} email={profile?.email} go={go} />
       </section>}
       {tab === "historico" && <section className="profile-card" aria-labelledby="profile-history">
         <h2 id="profile-history">Histórico de vídeos</h2>

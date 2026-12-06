@@ -2,7 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, status
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
 from psycopg.errors import UniqueViolation
 
 from backend.services.shared import clients, eventos
@@ -146,6 +146,26 @@ def current_subscription(user: Athlete):
             (user["id"],),
         )
         row = cur.fetchone()
+    return success(row)
+
+
+@app.get("/api/assinaturas/mensalidade", summary="Consultar o plano de uma competência anterior")
+def subscription_for_period(user: Athlete, inicio: AwareDatetime, fim: AwareDatetime):
+    if inicio >= fim:
+        raise HTTPException(422, detail={"code": "INVALID_PERIOD", "message": "O fim do período deve ser posterior ao início."})
+    with connection() as conn:
+        row = conn.execute(
+            """
+            SELECT p.nome AS nome_plano, p.preco_mensal_centavos
+            FROM assinaturas a JOIN planos p ON p.id = a.plano_id
+            WHERE a.atleta_id = %s AND COALESCE(a.data_inicio, a.data_criacao) < %s
+              AND (a.situacao IN ('ativa', 'pendente_pagamento')
+                   OR (a.situacao = 'cancelada' AND a.data_atualizacao > %s)
+                   OR (a.situacao = 'expirada' AND COALESCE(a.data_vencimento, a.data_atualizacao) > %s))
+            ORDER BY a.data_criacao DESC, a.id DESC LIMIT 1
+            """,
+            (user["id"], fim, inicio, inicio),
+        ).fetchone()
     return success(row)
 
 
