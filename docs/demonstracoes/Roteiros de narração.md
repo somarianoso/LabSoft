@@ -1,127 +1,58 @@
-# Roteiros de narração do WellFlix
+# Roteiro de narração — Implantação do WellFlix
 
-Os três vídeos mostram a aplicação publicada no Render. O computador aparece à esquerda e o layout móvel do mesmo site, aberto no Chrome, à direita. Os contornos amarelos destacam o controle antes do clique ou toque. A faixa inferior descreve a ação em curso. As capturas são silenciosas para receber a narração depois. [WellFlix em produção](https://wellflix-frontend.onrender.com/)
+**Duração-alvo de 4min40s**, com 20 segundos de margem até o limite de cinco minutos. Leia os trechos em bloco de citação. Os horários indicam as transições sugeridas.
 
-Leia os trechos em bloco de citação. Os títulos em tela ajudam a localizar cada entrada. Faça uma pausa quando a tela estiver carregando ou quando for útil dar tempo para ler a confirmação.
+## 00:00–00:20 · Abertura
 
-No celular, o menu do cabeçalho reúne os atalhos do perfil e a saída da conta. Em Explorar, o botão Filtros abre a lista de categorias e avaliações. Foram usadas contas fictícias para o cadastro e a assinatura, e publicações temporárias para testar a moderação.
+**Na tela.** Mostre a página inicial do WellFlix e o nome do projeto.
 
-## Atleta
+> Neste vídeo, apresento como implantamos o WellFlix. A interface web foi publicada em um ambiente no Render, as APIs foram distribuídas em quatro serviços independentes e a persistência usa o servidor PostgreSQL do LabSoft. Vou explicar o que motivou cada escolha.
 
-Arquivo local `wellflix-atleta.mp4`.
+[WellFlix em produção](https://wellflix-frontend.onrender.com/)
 
-### 00:00 · Catálogo público e limite da prévia
+## 00:20–01:20 · Frontend em um ambiente
 
-> O WellFlix organiza vídeos de profissionais verificados por categorias como musculação, yoga e nutrição. Em Explorar, posso escrever uma busca do jeito que eu falaria, como “yoga até vinte minutos”. Posso refinar a busca por categoria e avaliação. Na tela do celular, primeiro abro Filtros. Com o catálogo aberto, também consigo alternar entre vídeos e profissionais.
+**Na tela.** Mostre estes três endereços e destaque que o domínio é o mesmo. Depois, mostre a regra de reescrita no fim de `render.yaml`.
 
-> Antes de entrar, posso abrir os detalhes de um vídeo e assistir a uma prévia de até quarenta e cinco segundos. Ao fim da prévia, o site orienta a criar uma conta de atleta e escolher um plano que inclua a categoria desse conteúdo. Veja que o botão de download aparece quando a reprodução completa está liberada.
+[Explorar](https://wellflix-frontend.onrender.com/explorar) · [Estúdio do criador](https://wellflix-frontend.onrender.com/estudio) · [Painel do moderador](https://wellflix-frontend.onrender.com/moderador) · [Configuração do Render](../../render.yaml)
 
-### 01:01 · Cadastro e conta sem plano
+> Todas as rotas da interface usam um único ambiente de implantação, o site estático do WellFlix no Render. A página Explorar, o Estúdio do criador e o Painel do moderador têm caminhos diferentes no mesmo domínio. O navegador carrega a mesma aplicação React e exibe a tela correspondente ao endereço.
 
-> Para criar uma conta de atleta, preencho nome, CPF, e-mail e senha. Depois da confirmação, entro escolhendo Atleta no seletor de perfil. A opção de cadastro profissional ainda está indisponível no formulário público. Com a nova conta, o catálogo continua disponível, mas a reprodução completa depende da assinatura e da categoria escolhida.
+> O Vite gera os arquivos estáticos da interface. No Render, configuramos uma regra que entrega o arquivo inicial também quando alguém abre uma dessas rotas por um link direto. Escolhemos um único site porque os perfis compartilham componentes, navegação e sessão. Assim, publicamos a interface em um só lugar. Quando uma tela precisa de dados, o navegador chama a API correspondente.
 
-### 01:44 · Escolher e solicitar um plano
+## 01:20–02:40 · Backend em quatro ambientes
 
-> O Básico permite escolher duas categorias. O Pro dá acesso a até seis e o Premium inclui todas. Escolho o Básico e marco as duas categorias que quero liberar. Neste projeto acadêmico, os campos de cartão, Pix e boleto fazem parte de um fluxo demonstrativo. O site não cobra nem armazena os dados preenchidos nesses campos. A confirmação da compra pelo WhatsApp está indicada como uma opção futura.
+**Na tela.** Mostre os quatro endereços a seguir e abra a documentação interativa de um serviço como exemplo.
 
-> Depois de solicitar a assinatura, posso assistir às categorias incluídas mesmo com o pagamento pendente. Fora delas, o vídeo fica em modo de prévia e o download não aparece. Para ampliar a cobertura, posso voltar aos planos.
+| Serviço no Render | Domínio de responsabilidade |
+| --- | --- |
+| [Identidade](https://wellflix-identidade-sophia.onrender.com/docs) | Cadastro, login e papéis de acesso |
+| [Conta](https://wellflix-conta-maria.onrender.com/docs) | Planos, assinaturas e trilhas |
+| [Profissionais e Moderação](https://wellflix-profissionais-moderadores.onrender.com/docs) | Perfis profissionais e revisão de conteúdo |
+| [Catálogo](https://wellflix-catalogo-luis.onrender.com/docs) | Vídeos, categorias, reprodução e interações |
 
-> Na conta que acabei de criar, Meu perfil confirma o plano escolhido. Também posso alterar o nome exibido e salvar.
+> O backend tem quatro ambientes de execução. Cada API FastAPI roda como um Web Service do Render, com endereço público e implantação próprios. Dividimos os serviços por responsabilidade no sistema e atribuímos um a cada integrante. Identidade cuida de cadastro, login e papéis. Conta cuida de planos, assinaturas e trilhas. Profissionais e Moderação gerencia os perfis e as revisões. Catálogo reúne vídeos, categorias e interações.
 
-### 03:45 · Acesso à conta
+> Essa divisão permite publicar e verificar a saúde de cada serviço separadamente. O frontend recebe os quatro endereços na configuração do build. Entre as APIs, usamos chamadas REST quando a resposta precisa ser imediata e eventos Kafka para propagar alterações. Por exemplo, ao adicionar um vídeo a uma trilha, a Conta consulta o Catálogo para confirmar se o vídeo está publicado.
 
-> Agora entro com uma conta de atleta que já estava cadastrada. Cada perfil abre uma área diferente, então seleciono Atleta antes de entrar.
+[Serviços FastAPI do WellFlix](../../backend/services/README.md) · [Integração entre microsserviços](../backend/Integra%C3%A7%C3%A3o%20entre%20microsservi%C3%A7os.md)
 
-### 04:01 · Perfis, reprodução e download
+## 02:40–04:20 · PostgreSQL centralizado no LabSoft
 
-> Em Explorar, mudo a busca para Profissionais e abro um perfil. Posso consultar a especialidade, a avaliação média e a lista de vídeos publicados. Também posso seguir ou deixar de seguir o profissional.
+**Na tela.** Mostre o diagrama do projeto. Aponte os quatro schemas do WellFlix no PostgreSQL e destaque a separação entre os serviços do Render e o servidor do LabSoft.
 
-> Com o vídeo dentro do meu plano, o player libera a reprodução completa. O seletor permite manter a qualidade automática ou escolher uma versão que o vídeo ofereça. Alguns arquivos só têm a qualidade original. O botão Baixar vídeo salva o arquivo quando tenho acesso a ele.
+> Os quatro serviços usam o mesmo servidor PostgreSQL do LabSoft. Dentro dele, cada serviço mantém seu próprio schema e suas próprias migrações. Por exemplo, os cadastros ficam em Identidade e as assinaturas ficam em Conta. Cada API consulta suas próprias tabelas. A comunicação entre os serviços acontece pelas APIs e pelos eventos.
 
-### 05:51 · Avaliações e comentários
+> A principal vantagem foi aproveitar a infraestrutura já disponível no laboratório. A equipe pôde integrar e testar os quatro serviços com a mesma infraestrutura de banco. Os schemas ajudaram a manter claro quem era responsável por cada tabela e permitiram que cada serviço evoluísse sua estrutura separadamente.
 
-> Posso marcar Gostei ou Não gostei e consultar meu voto depois. Ao publicar um comentário, a avaliação aparece junto dele. O link de WhatsApp prepara um compartilhamento para quem usa o aplicativo. O envio depende da confirmação da pessoa no WhatsApp.
+> A desvantagem é que os serviços compartilham a capacidade e a disponibilidade do mesmo servidor. Uma indisponibilidade do banco ou uma falha na conexão entre o Render e o LabSoft pode afetar várias APIs ao mesmo tempo. Operações pesadas em um schema também podem disputar conexões e recursos com as demais.
 
-### 06:16 · Criar, compartilhar e organizar uma trilha
+> Na primeira implantação, as APIs subiram, mas as rotas que consultavam o banco falhavam porque faltavam tabelas. Corrigimos isso aplicando as migrações de cada schema na inicialização do serviço. Também usamos pools para reaproveitar as conexões com o PostgreSQL e reduzir a espera na abertura de novas conexões.
 
-> A partir do vídeo, escolho Adicionar à minha trilha. Crio uma nova lista com este vídeo e, em Minhas trilhas, uso Compartilhar para exibir e copiar o link. Quem abre o endereço vê a sequência de vídeos e continua sujeito ao acesso de cada conteúdo. Posso remover um vídeo da lista ou, depois de confirmar, excluir a própria trilha.
+[Diagrama de integração](../banco_dados/diagrama/diagrama_integracao_microsservicos.svg) · [Relato da implantação em produção](../entregas/Modelo%20arquitet%C3%B4nico%20de%20integra%C3%A7%C3%A3o.md) · [Configuração dos pools](../../backend/services/shared/database.py)
 
-### 07:21 · Minha conta, histórico e fatura
+## 04:20–04:40 · Encerramento
 
-> Meu perfil reúne o nome, o e-mail da conta e o plano atual. Posso salvar uma alteração de nome. O histórico lista os vídeos que comecei ou concluí e, quando há um ponto salvo, oferece a opção de retomar. A aba Minhas avaliações reúne os votos que registrei.
+**Na tela.** Mostre a visão geral da implantação com o site, os quatro serviços e o PostgreSQL.
 
-> Em Minha fatura, consulto o plano e o consumo por mês. O consumo e a mensalidade aparecem separados. Posso copiar os códigos demonstrativos de boleto e Pix e baixar a fatura. No computador, clico em Enviar por e-mail. O site confirma que encaminhou a fatura para o endereço cadastrado na conta. Como a fatura é acadêmica, os códigos não devem ser pagos.
-
-### 08:46 · Configurações e acessibilidade
-
-> Em Configurações, posso alterar o tema, aumentar o texto, reduzir as animações e compactar as listas. Também escolho a tela que abre depois de entrar, vejo como funcionam as recomendações e ajusto velocidade, qualidade, uso de dados e retomada. Restaurar padrão volta às preferências originais. O botão de tema no cabeçalho alterna entre claro e escuro.
-
-### 09:59 · Assistente e encerramento
-
-> O botão Dúvidas abre o assistente. Posso escrever uma pergunta, por exemplo para saber o que cada plano inclui, e usar as sugestões para chegar a outra seção. Ao terminar, saio da conta.
-
-## Profissional
-
-Arquivo local `wellflix-profissional.mp4`.
-
-### 00:00 · Acesso à conta
-
-> Neste vídeo, entro com o perfil Profissional. A conta profissional precisa estar habilitada. O cadastro público do WellFlix cria contas de atleta. Neste perfil, tenho acesso ao meu espaço de publicação e posso consultar minha página pública.
-
-### 00:14 · Perfil profissional e conteúdo publicado
-
-> Em Meu perfil, vejo a apresentação que aparece para quem visita meu perfil, com especialidade, seguidores, avaliação média e vídeos publicados. Ao abrir um conteúdo de minha autoria, posso conferir a reprodução. A publicação no catálogo só acontece depois de uma decisão da moderação.
-
-### 00:48 · Envio de vídeo para aprovação
-
-> No Estúdio do criador, escolho um arquivo MP4 de até cem mebibytes e preencho título, categoria, duração em segundos e descrição. O estúdio oferece as categorias atribuídas ao meu perfil. Envio o arquivo para aprovação e acompanho o resultado na lista de envios. A indicação Em análise confirma que o conteúdo entrou na fila. O estado muda conforme a decisão da moderação.
-
-### 01:54 · Catálogo e limites do perfil
-
-> Também posso explorar o catálogo, alternar a busca para Profissionais e abrir o perfil de outra pessoa. Para consumir conteúdo de terceiros como atleta, preciso usar esse perfil com um plano que cubra a categoria. As trilhas pessoais também pertencem à área do atleta. Posso consultar os planos pelo menu.
-
-### 02:32 · Configurações e acessibilidade
-
-> As configurações ficam no cabeçalho. Posso trocar o tema, aumentar o texto, reduzir as animações, compactar as listas e ajustar preferências de reprodução. Também posso restaurar os padrões.
-
-### 03:17 · Assistente e encerramento
-
-> O assistente de dúvidas também está disponível nesse perfil. Digito uma pergunta e leio a resposta no próprio site. Depois encerro a sessão.
-
-## Moderador
-
-Arquivo local `wellflix-moderador.mp4`.
-
-### 00:00 · Acesso à conta
-
-> Entro selecionando Moderador. A conta precisa ter essa permissão para consultar a fila de vídeos, usar o banco do catálogo ou acessar o consumo dos clientes.
-
-### 00:14 · Fila, filtros e prévia
-
-> O painel separa os vídeos em Pendentes, Publicados e Rejeitados e indica quantos aguardam análise. Posso filtrar os resultados por categoria, título ou profissional. Na fila de pendentes, abro a pré-visualização para conferir o vídeo antes de decidir.
-
-### 00:55 · Aprovar, publicar e arquivar
-
-> Quando aprovo um vídeo, ele sai da fila de análise e aparece em Publicados. Nessa aba, posso abrir a página do vídeo como ela aparece no catálogo. Posso arquivar uma publicação para retirá-la de circulação. Nas duas telas, usamos arquivos enviados especificamente para esta gravação.
-
-### 01:50 · Exportar, importar e rejeitar
-
-> No Banco de vídeos, posso exportar o catálogo em CSV ou JSON. Uma importação aceita os dois formatos e informa quantos registros foram criados ou atualizados e se houve linhas com erro. Com um identificador existente, posso atualizar o registro. Sem identificador, um novo vídeo válido entra como pendente de revisão. A importação não apaga os registros.
-
-> Se um envio não estiver pronto para publicação, posso rejeitá-lo na fila de análise e confirmar o novo estado na aba Rejeitados.
-
-### 02:35 · Consumo dos clientes
-
-> No painel de consumo, busco um cliente pelo nome ou e-mail e escolho um período de sete, trinta ou noventa dias. O painel reúne estimativas de custo, consumo de vídeos, operações dos serviços computacionais e histórico de atividades. Quando parte dos serviços está indisponível, o painel sinaliza que o relatório é parcial.
-
-### 03:19 · Papéis disponíveis da conta
-
-> O seletor mostra os papéis disponíveis na minha conta. Se já tenho outro papel habilitado, posso trocar para ele e depois voltar a Moderador. O menu também oferece a ativação de perfis adicionais quando eles ainda não estão associados à conta.
-
-### 03:34 · Configurações e acessibilidade
-
-> O moderador pode ajustar tema, texto, animações e densidade da mesma forma que os demais perfis. As preferências são do navegador e podem ser restauradas aos padrões.
-
-### 04:21 · Encerramento da sessão
-
-> Ao terminar o trabalho, encerro a sessão de moderação. No computador, Sair fica no cabeçalho. No celular, está no menu de navegação.
+> Em resumo, o WellFlix tem um site web, quatro APIs implantadas separadamente e um servidor PostgreSQL compartilhado, com um schema para cada serviço. Essa organização simplificou a publicação da interface e a administração do banco, enquanto manteve responsabilidades e implantações separadas no backend.
